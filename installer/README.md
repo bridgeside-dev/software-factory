@@ -12,12 +12,10 @@ curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/mai
 
 | Option | Env var | Default |
 |--------|---------|---------|
-| `--variant NAME` | `HARNESS_VARIANT` | The variant already pinned in the repository. Otherwise it's detected: `java` if there's a `pom.xml`, `build.gradle*` or `mvnw`/`gradlew`, and `base` if not. |
+| `--variant NAME` | `HARNESS_VARIANT` | `base`. Use `java` for Java repositories. |
 | `--version V` | `HARNESS_VERSION` | `latest` |
 | `--image PREFIX` | `HARNESS_IMAGE` | `ghcr.io/bridgeside-dev/software-factory` |
 | | `HARNESS_REQUIRE_SIGNATURE` | unset. Set to `1` to fail when provenance can't be verified. |
-| | `HARNESS_SIGNER_REPO` | `owner/repo` from a `ghcr.io/owner/repo` prefix. The repository whose `publish-sandbox.yml` must have built the image. |
-| | `HARNESS_VERIFIER` | Automatic: `gh` if logged in, else `cosign`. Set to `gh` or `cosign` to force one. |
 
 ## What it does
 
@@ -32,7 +30,7 @@ It only writes inside the target repository. All the logic is inside `main()`, s
 
 ## Signature verification
 
-Before pinning, the installer checks that the digest was built by this repository's publish workflow from a release tag (`vMAJOR.MINOR.PATCH`). It uses whichever verifier is available:
+Before pinning, the installer checks that the digest was built by this repository's publish workflow from a release tag (`vMAJOR.MINOR.PATCH`). Only images from `ghcr.io/bridgeside-dev/software-factory` are checked. It uses `gh` if it's installed and logged in, otherwise `cosign`:
 
 - **gh** (if installed and logged in):
   ```sh
@@ -46,7 +44,5 @@ Before pinning, the installer checks that the digest was built by this repositor
     --certificate-identity-regexp '^https://github\.com/<owner/repo>/\.github/workflows/publish-sandbox\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
     <image>/<variant>@<digest>
   ```
-
-Set `HARNESS_VERIFIER=gh` or `HARNESS_VERIFIER=cosign` to choose one explicitly.
 
 If verification fails, the installer stops and nothing is written. If neither verifier is available, it prints a warning and pins the digest anyway. Set `HARNESS_REQUIRE_SIGNATURE=1` to make that an error.

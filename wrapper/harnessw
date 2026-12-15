@@ -28,8 +28,8 @@ Commands:
 
 Environment:
   ANTHROPIC_API_KEY               Required. Passed into the sandbox.
-  HARNESS_REQUIRE_SIGNATURE=1     Fail pin/doctor if the image's provenance
-                                  cannot be verified (needs cosign or a logged-in gh)
+  HARNESS_REQUIRE_SIGNATURE=1     Fail pin if the image's provenance cannot be
+                                  verified (needs cosign or a logged-in gh)
   HARNESS_CPUS=N                  Limit the sandbox to N CPUs (e.g. 4, 2.5);
                                   overrides cpus= in .harness/wrapper.properties
   HARNESS_MEMORY=SIZE             Limit the sandbox's memory, swap included
@@ -250,7 +250,6 @@ show_version() {
   printf 'version:     %s\n' "$VERSION"
   printf 'claude code: %s\n' "$claude_version"
   printf 'image:       %s\n' "$REF"
-  printf 'sessions:    docker volume %s\n' "$SESSION_VOLUME"
 }
 
 # --- doctor -------------------------------------------------------------------
@@ -260,88 +259,6 @@ warn() { printf '  [warn] %s\n' "$*"; }
 fail() { printf '  [FAIL] %s\n' "$*"; FAILURES=$((FAILURES + 1)); }
 
 # --- provenance ---------------------------------------------------------------
-# Repository whose .github/workflows/publish-sandbox.yml must have signed the
-# image: HARNESS_SIGNER_REPO, or owner/repo taken from a ghcr.io image prefix.
-signer_repo() {
-  if [ -n "${HARNESS_SIGNER_REPO:-}" ]; then printf '%s\n' "$HARNESS_SIGNER_REPO"; return; fi
-  case "$1" in
-    ghcr.io/*/*) printf '%s\n' "$1" | cut -d/ -f2-3 ;;
-    *) return 1 ;;
-  esac
-}
-
-# verify_provenance IMAGE_PREFIX REF: check the build provenance attestation
-# that publish-sandbox.yml pushed for REF (image@digest). Sets SIG_MSG.
-# Uses the gh CLI when it is installed and logged in, otherwise cosign (>= 2.5,
-# needs no login). HARNESS_VERIFIER=gh|cosign forces one of them.
-# Returns 0 verified, 1 verification failed, 2 could not verify (no usable
-# verifier, or no known signer for this image).
-# Keep in sync with the copy in installer/install.sh.
-verify_provenance() {
-  if ! sig_repo="$(signer_repo "$1")"; then
-    SIG_MSG="no known signer for $1 (set HARNESS_SIGNER_REPO=owner/repo)"; return 2
-  fi
-  sig_workflow="$sig_repo/.github/workflows/publish-sandbox.yml"
-  # Releases are built from vX.Y.Z tags; this is the signing certificate's identity.
-  sig_identity="^https://github\\.com/$(printf '%s' "$sig_workflow" | sed 's/\./\\./g')@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+\$"
-  verifier="${HARNESS_VERIFIER:-}"
-  if [ -z "$verifier" ]; then
-    if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-      verifier=gh
-    elif command -v cosign >/dev/null 2>&1; then
-      verifier=cosign
-    else
-      SIG_MSG="cannot verify image provenance: install cosign (>= 2.5) or log in to the gh CLI"; return 2
-    fi
-  fi
-  case "$verifier" in
-    gh)
-      command -v gh >/dev/null 2>&1 || { SIG_MSG="gh CLI not installed; cannot verify image provenance"; return 2; }
-      gh auth status >/dev/null 2>&1 \
-        || { SIG_MSG="gh is not logged in (gh auth login or GH_TOKEN); cannot verify image provenance"; return 2; }
-      if sig_out="$(gh attestation verify "oci://$2" --repo "$sig_repo" \
-          --cert-identity-regex "$sig_identity" 2>&1)"; then
-        SIG_MSG="provenance verified with gh: built by $sig_repo publish-sandbox.yml from a release tag"; return 0
-      fi ;;
-    cosign)
-      command -v cosign >/dev/null 2>&1 || { SIG_MSG="cosign not installed; cannot verify image provenance"; return 2; }
-      cosign_version="$(cosign version 2>/dev/null | sed -n 's/^GitVersion:[[:space:]]*v\{0,1\}//p')"
-      cosign_major="$(printf '%s' "$cosign_version" | cut -d. -f1)"
-      cosign_minor="$(printf '%s' "$cosign_version" | cut -d. -f2)"
-      case "$cosign_major.$cosign_minor" in
-        *[!0-9.]*|.*|*.) SIG_MSG="could not determine the cosign version; cannot verify image provenance"; return 2 ;;
-      esac
-      if [ "$cosign_major" -lt 2 ] || { [ "$cosign_major" -eq 2 ] && [ "$cosign_minor" -lt 5 ]; }; then
-        SIG_MSG="cosign $cosign_version is too old to verify GitHub attestations (need >= 2.5)"; return 2
-      fi
-      if sig_out="$(cosign verify-attestation --new-bundle-format=true --type slsaprovenance1 \
-          --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-          --certificate-identity-regexp "$sig_identity" \
-          "$2" 2>&1 >/dev/null)"; then
-        SIG_MSG="provenance verified with cosign: built by $sig_repo publish-sandbox.yml from a release tag"; return 0
-      fi ;;
-    *)
-      SIG_MSG="unknown HARNESS_VERIFIER '$verifier' (use gh or cosign)"; return 2 ;;
-  esac
-  SIG_MSG="provenance verification ($verifier) failed for $2:
-$(printf '%s\n' "$sig_out" | sed 's/^/    /')"
-  return 1
-}
-
-doctor_signature() {
-  if verify_provenance "$IMAGE" "$REF"; then rc=0; else rc=$?; fi
-  case "$rc" in
-    0) ok "signature: $SIG_MSG" ;;
-    1) fail "signature: $SIG_MSG" ;;
-    *)
-      if [ "${HARNESS_REQUIRE_SIGNATURE:-0}" = 1 ]; then
-        fail "signature: $SIG_MSG (HARNESS_REQUIRE_SIGNATURE=1)"
-      else
-        warn "signature: $SIG_MSG"
-      fi ;;
-  esac
-}
-
 doctor() {
   echo "harnessw doctor ($ROOT)"
 
@@ -393,7 +310,6 @@ doctor() {
     fail "image variant '$label' does not match pinned variant '$VARIANT'"
   fi
 
-  doctor_signature
 
   # Resource limits, applied to the start-up check below as to real runs.
   set --
@@ -416,16 +332,6 @@ doctor() {
     printf '%s\n' "$out" | sed 's/^/           /'
   fi
   printf '%s\n' "$out" | grep 'WARNING' | sed 's/^/  [warn] /' || true
-
-  if latest="$(docker buildx imagetools inspect "$IMAGE/$VARIANT:latest" --format '{{.Manifest.Digest}}' 2>/dev/null)"; then
-    if [ "$latest" = "$DIGEST" ]; then
-      ok "pinned version is the latest"
-    else
-      warn "a newer $VARIANT sandbox is available; run ./harnessw pin"
-    fi
-  else
-    warn "could not check for newer versions"
-  fi
 
   if [ "$FAILURES" -eq 0 ]; then
     echo "All checks passed."

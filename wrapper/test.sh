@@ -229,11 +229,10 @@ e2e() {
   grep -qx "claude code: *$claude_version" <<<"$out" || fail "$v: version shows wrong claude code version"
   grep -qx "image: *$PREFIX/$v@$digest" <<<"$out" || fail "$v: version shows wrong image"
 
-  # doctor (the signature check only warns: a local registry has no known signer)
+  # doctor
   out="$(ANTHROPIC_API_KEY="$DUMMY_KEY" ./harnessw doctor)" || { printf '%s\n' "$out"; fail "$v: doctor failed"; }
   printf '%s\n' "$out"
   grep -q '^  \[ok\] *sandbox starts, firewall enabled' <<<"$out" || fail "$v: doctor did not report the firewall"
-  grep -q '^  \[warn\] signature:' <<<"$out" || fail "$v: doctor did not warn about the signature"
 
   # A pinned launch runs Claude Code in the sandbox.
   out="$(ANTHROPIC_API_KEY="$DUMMY_KEY" ./harnessw -- --version 2>&1)" || { printf '%s\n' "$out"; fail "$v: launch failed"; }

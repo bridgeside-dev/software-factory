@@ -11,7 +11,7 @@ Run Claude Code inside a locked-down Docker sandbox, pinned per repository.
 From the root of the repository you want to work on (requires Docker Desktop):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/main/installer/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/main/installer/install.sh | sh -s -- --variant java
 git add harnessw .harness && git commit -m "Add software-factory sandbox"
 
 export ANTHROPIC_API_KEY=sk-ant-...
@@ -38,7 +38,7 @@ Versions follow semver (`MAJOR.MINOR.PATCH`). Pushes to `main` and pull requests
 
 1. Tag a commit on `main` and push the tag: `git tag v1.2.0 && git push origin v1.2.0`. This triggers `.github/workflows/publish-sandbox.yml`, which rejects tags that aren't `vMAJOR.MINOR.PATCH` or that point to a commit not on `main`.
 2. The workflow builds `base` and then every variant (from that base's digest) for `linux/amd64` and `linux/arm64`, each platform natively on its own runner, then merges the two into one multi-arch image pushed to `ghcr.io/bridgeside-dev/software-factory/<variant>` tagged `1.2.0`, `sha-<commit>` and `latest`. Each multi-arch image digest gets a keyless (Sigstore) SLSA build provenance attestation, pushed to the registry alongside it.
-3. The installer and `./harnessw pin` verify that attestation before pinning a digest, using a logged-in `gh` or else `cosign`, and `./harnessw doctor` re-checks it. With neither available they warn instead, unless `HARNESS_REQUIRE_SIGNATURE=1`.
+3. The installer and `./harnessw pin` verify that attestation before pinning a digest, using a logged-in `gh` or else `cosign`. With neither available they warn instead, unless `HARNESS_REQUIRE_SIGNATURE=1`.
 4. Repositories stay on their pinned digest until someone runs `./harnessw pin` and commits the change.
 
 ### Pinned build inputs
