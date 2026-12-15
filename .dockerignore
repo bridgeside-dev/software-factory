@@ -1,5 +1,0 @@
-# Only these paths are needed to build the sandbox images.
-*
-!sandbox/
-!config/
-!wrapper/
