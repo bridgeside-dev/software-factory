@@ -1,0 +1,123 @@
+# Builds the multi-arch (amd64 + arm64) sandbox images and publishes them to
+# GHCR on every push to main:
+#   ghcr.io/<owner>/<repo>/base:<version>
+#   ghcr.io/<owner>/<repo>/<variant>:<version>   (one per sandbox/variants/*)
+# Each image is also tagged `latest` and `sha-<commit>`. Every variant is
+# rebuilt from the base digest built in the same run, so one version number
+# means the same base, Claude Code and config across all variants.
+name: Publish sandbox
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - sandbox/**
+      - config/**
+      - wrapper/**
+      - .dockerignore
+      - .github/workflows/publish-sandbox.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-sandbox
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      prefix: ${{ steps.plan.outputs.prefix }}
+      version: ${{ steps.plan.outputs.version }}
+      variants: ${{ steps.plan.outputs.variants }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compute version, image prefix and variant list
+        id: plan
+        run: |
+          echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "version=$(date -u +%Y.%m.%d)-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          variants=$(find sandbox/variants -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | jq -Rsc 'split("\n") | map(select(length > 0))')
+          echo "variants=$variants" >> "$GITHUB_OUTPUT"
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and smoke-test all images (amd64)
+        run: sandbox/test.sh
+
+  base:
+    needs: [plan, test]
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push base
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: sandbox/base/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: HARNESS_VERSION=${{ needs.plan.outputs.version }}
+          tags: |
+            ${{ needs.plan.outputs.prefix }}/base:${{ needs.plan.outputs.version }}
+            ${{ needs.plan.outputs.prefix }}/base:sha-${{ github.sha }}
+            ${{ needs.plan.outputs.prefix }}/base:latest
+          cache-from: type=gha,scope=base
+          cache-to: type=gha,mode=max,scope=base
+      - name: Summary
+        run: |
+          echo "### base \`${{ needs.plan.outputs.version }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`${{ needs.plan.outputs.prefix }}/base@${{ steps.build.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  variants:
+    needs: [plan, base]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(needs.plan.outputs.variants) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push ${{ matrix.variant }}
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: sandbox/variants/${{ matrix.variant }}/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            BASE_IMAGE=${{ needs.plan.outputs.prefix }}/base@${{ needs.base.outputs.digest }}
+            HARNESS_VERSION=${{ needs.plan.outputs.version }}
+          tags: |
+            ${{ needs.plan.outputs.prefix }}/${{ matrix.variant }}:${{ needs.plan.outputs.version }}
+            ${{ needs.plan.outputs.prefix }}/${{ matrix.variant }}:sha-${{ github.sha }}
+            ${{ needs.plan.outputs.prefix }}/${{ matrix.variant }}:latest
+          cache-from: type=gha,scope=${{ matrix.variant }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.variant }}
+      - name: Summary
+        run: |
+          echo "### ${{ matrix.variant }} \`${{ needs.plan.outputs.version }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`${{ needs.plan.outputs.prefix }}/${{ matrix.variant }}@${{ steps.build.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"

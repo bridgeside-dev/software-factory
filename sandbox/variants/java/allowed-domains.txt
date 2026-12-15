@@ -1,0 +1,11 @@
+# Domains needed by the Java toolchain.
+
+# Maven Central (also used by ./mvnw to download Maven)
+repo.maven.apache.org
+repo1.maven.org
+
+# Gradle distributions (./gradlew) and plugin portal
+services.gradle.org
+downloads.gradle.org
+plugins.gradle.org
+plugins-artifacts.gradle.org

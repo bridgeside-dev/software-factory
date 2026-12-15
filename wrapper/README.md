@@ -1,0 +1,46 @@
+# wrapper
+
+`harnessw` is the script installed into, and committed to, each target repository. It works like `mvnw`: the repository pins which sandbox it uses, and everyone who runs it gets exactly that sandbox.
+
+The installer creates these files in the target repository:
+
+```
+target-repo/
+├── harnessw
+└── .harness/
+    ├── wrapper.properties     # image, variant, version, digest (the pin)
+    └── allowed-domains.txt    # extra firewall domains for this repository
+```
+
+```properties
+image=ghcr.io/bridgeside-dev/software-factory
+variant=java
+version=2026.12.15-42
+digest=sha256:…
+```
+
+## Usage
+
+| Command | What it does |
+|---------|--------------|
+| `./harnessw [args]` | Runs `claude [args]` in the sandbox. Use `./harnessw -- [args]` if an argument clashes with a harnessw command. |
+| `./harnessw shell [cmd]` | Opens bash, or runs a command, in the sandbox |
+| `./harnessw version` | Shows the pinned variant, version, Claude Code version and image |
+| `./harnessw doctor` | Checks the setup: pin file, API key, Docker daemon, image digest and variant, that the sandbox starts with its firewall verified, and whether an upgrade is available. Exits non-zero if any check fails. |
+| `./harnessw upgrade [--version V] [--variant N]` | Re-runs the installer to pin a new version or variant |
+
+`ANTHROPIC_API_KEY` must be set in your environment.
+
+## Digest verification
+
+The image is always run as `image/variant@sha256:…`, never by tag. Docker checks pulled content against the digest. `harnessw` also confirms that the local image's recorded digest and its `dev.harness.variant` label match the pin.
+
+## What it passes to `docker run`
+
+- The repository root mounted at `/workspace`.
+- A named volume, `harness-cache-<variant>`, mounted at `/cache` for dependency caches.
+- `NET_ADMIN` and `NET_RAW`, used only by the entrypoint to set up the firewall. The agent process has no capabilities.
+- `ANTHROPIC_API_KEY`, and your git name and email so commits are attributed to you.
+- On Linux, your uid/gid so files written in the container are owned by you.
+
+This file is copied into the image at build time (`/opt/harness/wrapper/harnessw`). The installer extracts it from the pinned image, so the wrapper version always matches the sandbox version.

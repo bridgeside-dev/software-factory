@@ -1,8 +1,40 @@
 # software-factory
-# software-factory
-# software-factory
-# software-factory
-# software-factory
-# software-factory
-# software-factory
-# software-factory
+
+Run Claude Code inside a locked-down Docker sandbox, pinned per repository.
+
+- **Sandbox image.** The image contains Claude Code, a bundled Claude configuration and an egress firewall that only allows listed domains. A language-agnostic `base` image is extended by language **variants** (currently `java`).
+- **Wrapper.** `harnessw`, similar to `mvnw`, is committed to each target repository. It pins the sandbox image by digest and runs Claude with the repository mounted at `/workspace`.
+- **Installer.** A `curl | sh` script adds the wrapper to a repository.
+
+## Quick start
+
+From the root of the repository you want to work on (requires Docker Desktop):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/main/installer/install.sh | sh
+git add harnessw .harness && git commit -m "Add software-factory sandbox"
+
+export ANTHROPIC_API_KEY=sk-ant-...
+./harnessw                    # interactive Claude session in the sandbox
+./harnessw -p "fix the tests" # headless
+./harnessw shell              # bash in the sandbox
+./harnessw doctor             # check the setup is healthy
+./harnessw version            # show the pinned sandbox and Claude Code versions
+./harnessw upgrade            # pin the latest published version
+```
+
+## Repository layout
+
+| Folder      | Contents |
+|-------------|----------|
+| `sandbox/`  | Container images: the base image, variants, firewall and entrypoint |
+| `config/`   | The Claude Code configuration bundled into the images |
+| `wrapper/`  | `harnessw`, the script installed into target repositories |
+| `installer/`| `install.sh`, the `curl \| sh` installer |
+| `.github/`  | CI (lint, build, smoke-test) and the image publishing pipeline |
+
+## How a release works
+
+1. A push to `main` that touches `sandbox/`, `config/` or `wrapper/` triggers `.github/workflows/publish-sandbox.yml`.
+2. The workflow builds `base` and then every variant for `linux/amd64` and `linux/arm64`, and pushes them to `ghcr.io/bridgeside-dev/software-factory/<variant>` tagged `<yyyy.mm.dd>-<run>`, `sha-<commit>` and `latest`.
+3. Repositories stay on their pinned digest until someone runs `./harnessw upgrade` and commits the change.

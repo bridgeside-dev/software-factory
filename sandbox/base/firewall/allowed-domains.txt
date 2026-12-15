@@ -1,0 +1,6 @@
+# Domains reachable from every sandbox (all variants).
+# Keep this minimal: variants add their own toolchain domains, and repositories
+# can add more in .harness/allowed-domains.txt.
+
+# Claude API
+api.anthropic.com
