@@ -143,25 +143,56 @@ signer_repo() {
 
 # verify_provenance IMAGE_PREFIX REF: check the build provenance attestation
 # that publish-sandbox.yml pushed for REF (image@digest). Sets SIG_MSG.
-# Returns 0 verified, 1 verification failed, 2 could not verify (no gh, gh
-# not logged in, or no known signer for this image).
+# Uses the gh CLI when it is installed and logged in, otherwise cosign (>= 2.5,
+# needs no login). HARNESS_VERIFIER=gh|cosign forces one of them.
+# Returns 0 verified, 1 verification failed, 2 could not verify (no usable
+# verifier, or no known signer for this image).
 # Keep in sync with the copy in installer/install.sh.
 verify_provenance() {
   if ! sig_repo="$(signer_repo "$1")"; then
     SIG_MSG="no known signer for $1 (set HARNESS_SIGNER_REPO=owner/repo)"; return 2
   fi
-  if ! command -v gh >/dev/null 2>&1; then
-    SIG_MSG="gh CLI not installed; cannot verify image provenance"; return 2
+  sig_workflow="$sig_repo/.github/workflows/publish-sandbox.yml"
+  verifier="${HARNESS_VERIFIER:-}"
+  if [ -z "$verifier" ]; then
+    if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+      verifier=gh
+    elif command -v cosign >/dev/null 2>&1; then
+      verifier=cosign
+    else
+      SIG_MSG="cannot verify image provenance: install cosign (>= 2.5) or log in to the gh CLI"; return 2
+    fi
   fi
-  if ! gh auth status >/dev/null 2>&1; then
-    SIG_MSG="gh is not logged in (gh auth login or GH_TOKEN); cannot verify image provenance"; return 2
-  fi
-  if sig_out="$(gh attestation verify "oci://$2" --repo "$sig_repo" \
-      --signer-workflow "$sig_repo/.github/workflows/publish-sandbox.yml" \
-      --source-ref refs/heads/main 2>&1)"; then
-    SIG_MSG="provenance verified: built by $sig_repo publish-sandbox.yml on main"; return 0
-  fi
-  SIG_MSG="provenance verification failed for $2:
+  case "$verifier" in
+    gh)
+      command -v gh >/dev/null 2>&1 || { SIG_MSG="gh CLI not installed; cannot verify image provenance"; return 2; }
+      gh auth status >/dev/null 2>&1 \
+        || { SIG_MSG="gh is not logged in (gh auth login or GH_TOKEN); cannot verify image provenance"; return 2; }
+      if sig_out="$(gh attestation verify "oci://$2" --repo "$sig_repo" \
+          --signer-workflow "$sig_workflow" --source-ref refs/heads/main 2>&1)"; then
+        SIG_MSG="provenance verified with gh: built by $sig_repo publish-sandbox.yml on main"; return 0
+      fi ;;
+    cosign)
+      command -v cosign >/dev/null 2>&1 || { SIG_MSG="cosign not installed; cannot verify image provenance"; return 2; }
+      cosign_version="$(cosign version 2>/dev/null | sed -n 's/^GitVersion:[[:space:]]*v\{0,1\}//p')"
+      cosign_major="$(printf '%s' "$cosign_version" | cut -d. -f1)"
+      cosign_minor="$(printf '%s' "$cosign_version" | cut -d. -f2)"
+      case "$cosign_major.$cosign_minor" in
+        *[!0-9.]*|.*|*.) SIG_MSG="could not determine the cosign version; cannot verify image provenance"; return 2 ;;
+      esac
+      if [ "$cosign_major" -lt 2 ] || { [ "$cosign_major" -eq 2 ] && [ "$cosign_minor" -lt 5 ]; }; then
+        SIG_MSG="cosign $cosign_version is too old to verify GitHub attestations (need >= 2.5)"; return 2
+      fi
+      if sig_out="$(cosign verify-attestation --new-bundle-format=true --type slsaprovenance1 \
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+          --certificate-identity "https://github.com/$sig_workflow@refs/heads/main" \
+          "$2" 2>&1 >/dev/null)"; then
+        SIG_MSG="provenance verified with cosign: built by $sig_repo publish-sandbox.yml on main"; return 0
+      fi ;;
+    *)
+      SIG_MSG="unknown HARNESS_VERIFIER '$verifier' (use gh or cosign)"; return 2 ;;
+  esac
+  SIG_MSG="provenance verification ($verifier) failed for $2:
 $(printf '%s\n' "$sig_out" | sed 's/^/    /')"
   return 1
 }

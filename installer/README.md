@@ -31,11 +31,21 @@ It only writes inside the target repository. All the logic is inside `main()`, s
 
 ## Signature verification
 
-Before pinning, the installer runs:
+Before pinning, the installer checks that the digest was built by this repository's publish workflow on `main`. It uses whichever verifier is available:
 
-```sh
-gh attestation verify oci://<image>/<variant>@<digest> --repo <owner/repo> \
-  --signer-workflow <owner/repo>/.github/workflows/publish-sandbox.yml --source-ref refs/heads/main
-```
+- **gh** (if installed and logged in):
+  ```sh
+  gh attestation verify oci://<image>/<variant>@<digest> --repo <owner/repo> \
+    --signer-workflow <owner/repo>/.github/workflows/publish-sandbox.yml --source-ref refs/heads/main
+  ```
+- **cosign** 2.5 or later. No login is needed.
+  ```sh
+  cosign verify-attestation --new-bundle-format=true --type slsaprovenance1 \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    --certificate-identity https://github.com/<owner/repo>/.github/workflows/publish-sandbox.yml@refs/heads/main \
+    <image>/<variant>@<digest>
+  ```
 
-This checks that the digest was built by this repository's publish workflow on `main`. If verification fails, the installer stops and nothing is written. If `gh` isn't installed or logged in (`gh auth login`, or `GH_TOKEN`), it prints a warning and pins the digest anyway. Set `HARNESS_REQUIRE_SIGNATURE=1` to make that an error.
+Set `HARNESS_VERIFIER=gh` or `HARNESS_VERIFIER=cosign` to choose one explicitly.
+
+If verification fails, the installer stops and nothing is written. If neither verifier is available, it prints a warning and pins the digest anyway. Set `HARNESS_REQUIRE_SIGNATURE=1` to make that an error.
