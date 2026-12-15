@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install (or upgrade) the software-factory sandbox wrapper in a git repository.
+# Install the software-factory sandbox wrapper in a git repository, or change its pinned version.
 #
 #   curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/main/installer/install.sh | sh
 #   curl -fsSL .../install.sh | sh -s -- --variant java --version 2026.12.15-42
@@ -182,7 +182,7 @@ main() {
   mkdir -p "$root/.harness"
   cat > "$root/.harness/wrapper.properties" <<EOF
 # Pins the software-factory sandbox used by ./harnessw.
-# Update with: ./harnessw upgrade [--version V] [--variant NAME]
+# Change with: ./harnessw pin [VERSION] [--variant NAME]
 image=$image
 variant=$variant
 version=$resolved_version

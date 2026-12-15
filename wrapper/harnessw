@@ -19,13 +19,13 @@ Commands:
   -- [claude args...]             Same, for claude args that clash with harnessw's
   version                         Show the pinned sandbox and Claude Code versions
   doctor                          Check that everything needed to run the sandbox works
-  upgrade [--version V] [--variant N]
-                                  Pin a newer version (default: latest) or another variant
+  pin [VERSION] [--variant N]     Pin VERSION (default: latest), newer or older,
+                                  and optionally switch variant
   help                            Show this help
 
 Environment:
   ANTHROPIC_API_KEY               Required. Passed into the sandbox.
-  HARNESS_REQUIRE_SIGNATURE=1     Fail upgrade/doctor if the image's provenance
+  HARNESS_REQUIRE_SIGNATURE=1     Fail pin/doctor if the image's provenance
                                   cannot be verified (needs cosign or a logged-in gh)
 EOF
 }
@@ -279,7 +279,7 @@ doctor() {
     if [ "$latest" = "$DIGEST" ]; then
       ok "pinned version is the latest"
     else
-      warn "a newer $VARIANT sandbox is available; run ./harnessw upgrade"
+      warn "a newer $VARIANT sandbox is available; run ./harnessw pin"
     fi
   else
     warn "could not check for newer versions"
@@ -293,16 +293,18 @@ doctor() {
   fi
 }
 
-upgrade() {
-  version=latest
+# Pin a version (newer or older) by re-running the installer for it.
+pin() {
+  version=""
   variant="$VARIANT"
   while [ $# -gt 0 ]; do
     case "$1" in
-      --version) [ $# -ge 2 ] || die "--version needs a value"; version="$2"; shift 2 ;;
       --variant) [ $# -ge 2 ] || die "--variant needs a value"; variant="$2"; shift 2 ;;
-      *) die "unknown upgrade option: $1" ;;
+      -*) die "unknown pin option: $1" ;;
+      *) [ -z "$version" ] || die "pin takes one version"; version="$1"; shift ;;
     esac
   done
+  version="${version:-latest}"
   command -v curl >/dev/null 2>&1 || die "curl is required"
   cd "$ROOT"
   curl -fsSL "$INSTALL_URL" \
@@ -317,8 +319,8 @@ case "$cmd" in
     show_version ;;
   doctor)
     doctor ;;
-  upgrade)
-    shift; load_props; upgrade "$@" ;;
+  pin)
+    shift; load_props; pin "$@" ;;
   --)
     shift; load_props; ensure_image; run_container harness-claude "$@" ;;
   *)

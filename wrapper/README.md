@@ -25,8 +25,8 @@ digest=sha256:…
 |---------|--------------|
 | `./harnessw [args]` | Runs `claude [args]` in the sandbox. Use `./harnessw -- [args]` if an argument clashes with a harnessw command. |
 | `./harnessw version` | Shows the pinned variant, version, Claude Code version and image |
-| `./harnessw doctor` | Checks the setup: pin file, API key, Docker daemon, image digest and variant, image signature (provenance), that the sandbox starts with its firewall verified, and whether an upgrade is available. Exits non-zero if any check fails. |
-| `./harnessw upgrade [--version V] [--variant N]` | Re-runs the installer to pin a new version or variant |
+| `./harnessw doctor` | Checks the setup: pin file, API key, Docker daemon, image digest and variant, image signature (provenance), that the sandbox starts with its firewall verified, and whether a newer version is available. Exits non-zero if any check fails. |
+| `./harnessw pin [VERSION] [--variant N]` | Re-runs the installer to pin `VERSION`, newer or older (default: `latest`), and optionally switch variant |
 
 `ANTHROPIC_API_KEY` must be set in your environment.
 
@@ -34,7 +34,7 @@ digest=sha256:…
 
 The image is always run as `image/variant@sha256:…`, never by tag. Docker checks pulled content against the digest. `harnessw` also confirms that the local image's recorded digest and its `dev.harness.variant` label match the pin.
 
-The pinned digest's build provenance (a Sigstore-signed attestation from `publish-sandbox.yml`) is verified when the pin is written (install/upgrade), using a logged-in `gh` or else `cosign` 2.5 or later (see [installer](../installer/README.md#signature-verification)). `./harnessw doctor` checks it again and reports `ok` when it verifies, `warn` when neither verifier is available, and `FAIL` when verification fails. With `HARNESS_REQUIRE_SIGNATURE=1`, upgrade and doctor fail when the provenance can't be checked.
+The pinned digest's build provenance (a Sigstore-signed attestation from `publish-sandbox.yml`) is verified when the pin is written (install/pin), using a logged-in `gh` or else `cosign` 2.5 or later (see [installer](../installer/README.md#signature-verification)). `./harnessw doctor` checks it again and reports `ok` when it verifies, `warn` when neither verifier is available, and `FAIL` when verification fails. With `HARNESS_REQUIRE_SIGNATURE=1`, pin and doctor fail when the provenance can't be checked.
 
 ## What it passes to `docker run`
 
