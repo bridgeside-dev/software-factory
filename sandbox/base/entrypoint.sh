@@ -36,8 +36,12 @@ for link in "$AGENT_HOME"/.[!.]*; do
   esac
 done
 
-# 3. Egress firewall (fails closed: the container exits if it cannot be applied).
+# 3. Egress proxy + firewall (fails closed: the container exits if it cannot be
+#    applied). All outbound HTTP(S) must go through the proxy.
 /usr/local/lib/harness/init-firewall.sh
+export HTTP_PROXY=http://127.0.0.1:3128 HTTPS_PROXY=http://127.0.0.1:3128 \
+       NO_PROXY=localhost,127.0.0.1,::1
+export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY"
 
 # 4. Claude configuration: managed CLAUDE.md is the base guidance plus any
 #    variant fragments.
