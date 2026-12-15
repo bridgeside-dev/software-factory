@@ -58,6 +58,7 @@ COPY config/managed-settings.json             /etc/claude-code/managed-settings.
 COPY config/CLAUDE.md                           /etc/harness/claude.d/00-base.md
 COPY sandbox/base/entrypoint.sh                  /usr/local/bin/harness-entrypoint
 COPY sandbox/base/harness-claude.sh              /usr/local/bin/harness-claude
+COPY sandbox/base/harness-verify.sh              /usr/local/bin/harness-verify
 # The wrapper ships inside the image so installs and pins copy the exact
 # wrapper that matches (and is verified by) the pinned digest.
 COPY wrapper/harnessw                           /opt/harness/wrapper/harnessw

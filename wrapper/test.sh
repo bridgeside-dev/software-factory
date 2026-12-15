@@ -34,6 +34,7 @@ else
 fi
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
+refute() { if "$@"; then fail "succeeded but should have failed: $*"; fi; }
 
 work="$(mktemp -d)"
 work="$(cd "$work" && pwd -P)"
@@ -109,7 +110,94 @@ echo e2e > /workspace/e2e-owned.txt
 refute touch /workspace/.git/hooks/e2e-planted 2>/dev/null
 refute git config core.hooksPath /tmp 2>/dev/null
 git status --short >/dev/null
+# .harness/ (pin, allowlist, verification config) is mounted read-only.
+refute touch /workspace/.harness/e2e-planted 2>/dev/null
 EOF
+
+# Commit everything in the current repository (verify checks HEAD).
+commit_all() {
+  git add -A
+  git -c user.name=e2e -c user.email=e2e@example.com commit -q -m "$1"
+}
+
+# A minimal Maven project with one JUnit test.
+write_maven_project() {
+  mkdir -p src/test/java/e2e
+  cat > pom.xml <<'POM'
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>e2e</groupId>
+  <artifactId>e2e</artifactId>
+  <version>1</version>
+  <properties>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>6.1.3</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.7.0</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+POM
+  cat > src/test/java/e2e/E2eTest.java <<'JAVA'
+package e2e;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
+
+class E2eTest {
+  @Test
+  void runsInUtc() {
+    assertEquals("UTC", java.util.TimeZone.getDefault().getID());
+  }
+}
+JAVA
+}
+
+# ./harnessw verify checks the committed HEAD in a fresh sandbox.
+verify_tests() {
+  local v="$1"
+  if [ "$v" = java ]; then
+    write_maven_project
+    commit_all "maven project"
+    ./harnessw verify || fail "$v: verify failed on a passing Maven project"
+    # A committed failing test fails verification.
+    sed -i.bak 's/"UTC"/"not-UTC"/' src/test/java/e2e/E2eTest.java && rm -f src/test/java/e2e/E2eTest.java.bak
+    commit_all "failing test"
+    refute ./harnessw verify
+    echo "verify: failing test detected"
+    git -c user.name=e2e -c user.email=e2e@example.com revert --no-edit HEAD >/dev/null
+  else
+    commit_all "initial"
+    # No default checks for this variant and no .harness/verify: not verified.
+    refute ./harnessw verify
+    echo "verify: unconfigured variant rejected"
+  fi
+  # A repository's .harness/verify overrides the defaults, in a normalised environment.
+  # shellcheck disable=SC2016 # expanded inside the sandbox, not here
+  printf '%s\n' 'test "$TZ" = UTC && test "$LANG" = C.UTF-8 && test -n "$SOURCE_DATE_EPOCH"' > .harness/verify
+  commit_all "harness verify"
+  ./harnessw verify || fail "$v: verify failed with a passing .harness/verify"
+  # Only HEAD is verified: an uncommitted change doesn't affect the result.
+  echo 'exit 1' > .harness/verify
+  ./harnessw verify || fail "$v: verify used uncommitted changes"
+  git checkout -q -- .harness/verify
+  echo "verify: ok"
+}
 
 e2e() {
   local v="$1" repo out digest claude_version expected_owner
@@ -174,6 +262,8 @@ e2e() {
   ! grep -qx 'version=stale' "$props" || fail "$v: pin did not rewrite wrapper.properties"
   grep -qx "digest=$digest" "$props" || fail "$v: pin changed the digest"
   grep -qx "variant=$v" "$props" || fail "$v: pin changed the variant"
+
+  verify_tests "$v"
 
   cd "$SRC"
   echo "--- ok: $v"

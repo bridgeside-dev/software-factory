@@ -19,6 +19,9 @@ Commands:
   -- [claude args...]             Same, for claude args that clash with harnessw's
   version                         Show the pinned sandbox and Claude Code versions
   doctor                          Check that everything needed to run the sandbox works
+  verify                          Run the deterministic checks (build, tests, ...) on
+                                  the committed HEAD in a fresh sandbox; exit status
+                                  is the verdict
   pin [VERSION] [--variant N]     Pin VERSION (default: latest), newer or older,
                                   and optionally switch variant
   help                            Show this help
@@ -50,7 +53,7 @@ load_props() {
   VARIANT="$(prop variant)"
   VERSION="$(prop version)"
   DIGEST="$(prop digest)"
-  [ -n "$IMAGE" ] && [ -n "$VARIANT" ] || die "image and variant must be set in $PROPS"
+  if [ -z "$IMAGE" ] || [ -z "$VARIANT" ]; then die "image and variant must be set in $PROPS"; fi
   printf '%s' "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$' || die "invalid digest in $PROPS: '$DIGEST'"
   REF="$IMAGE/$VARIANT@$DIGEST"
 }
@@ -146,13 +149,19 @@ run_container() {
       fi
     )"
     while IFS= read -r gitdir; do
-      [ -f "$gitdir/HEAD" ] && [ -f "$gitdir/config" ] && [ -d "$gitdir/objects" ] || continue
+      if ! { [ -f "$gitdir/HEAD" ] && [ -f "$gitdir/config" ] && [ -d "$gitdir/objects" ]; }; then continue; fi
       mkdir -p "$gitdir/hooks"
       inner="/workspace${gitdir#"$ROOT"}"
       set -- -v "$gitdir/config:$inner/config:ro" -v "$gitdir/hooks:$inner/hooks:ro" "$@"
     done <<EOF
 $gitdirs
 EOF
+  fi
+
+  # .harness/ holds the pin, the firewall allowlist and the verification
+  # config: read-only for the agent.
+  if [ -d "$ROOT/.harness" ]; then
+    set -- -v "$ROOT/.harness:/workspace/.harness:ro" "$@"
   fi
 
   if [ -t 0 ] && [ -t 1 ]; then
@@ -169,6 +178,62 @@ EOF
     -e ANTHROPIC_API_KEY -e TERM -e COLORTERM \
     -e "HARNESSW_CMD=$0" \
     "$@"
+}
+
+# verify: run the deterministic checks against the committed HEAD, in a fresh
+# sandbox from the pinned digest, with no agent, no Claude state and no API
+# key. The exit status is the verdict. Checks are .harness/verify if the
+# repository has one, otherwise the variant's defaults.
+verify() {
+  [ $# -eq 0 ] || die "verify takes no arguments"
+  load_limits || die "$LIMITS_ERR"
+  commit="$(git -C "$ROOT" rev-parse --verify --quiet HEAD)" || die "verify needs a commit: it checks HEAD"
+  short="$(printf '%s' "$commit" | cut -c1-12)"
+  if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
+    printf 'harnessw: verifying HEAD (%s); uncommitted changes are not included\n' "$short" >&2
+  fi
+  if [ -f "$ROOT/.gitmodules" ]; then
+    printf 'harnessw: note: submodule contents are not included in verification\n' >&2
+  fi
+
+  # A clean copy of HEAD: no untracked or ignored files, no build output.
+  VERIFY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/harness-verify.XXXXXX")"
+  trap 'rm -rf "$VERIFY_DIR"' EXIT
+  trap 'exit 130' INT TERM
+  git -C "$ROOT" archive --format=tar "$commit" | tar -x -C "$VERIFY_DIR" \
+    || die "could not export HEAD"
+  epoch="$(git -C "$ROOT" log -1 --format=%ct "$commit")"
+
+  set -- "$REF" harness-verify
+  if [ -n "$CPUS" ]; then
+    set -- --cpus "$CPUS" "$@"
+  fi
+  if [ -n "$MEMORY" ]; then
+    set -- --memory "$MEMORY" --memory-swap "$MEMORY" "$@"
+  fi
+  if [ "$(uname -s)" = Linux ]; then
+    set -- -e "HARNESS_UID=$(id -u)" -e "HARNESS_GID=$(id -g)" "$@"
+  fi
+
+  printf 'harnessw: verifying %s (%s %s, commit %s)\n' "$ROOT" "$VARIANT" "$VERSION" "$short" >&2
+  if docker run --rm \
+      --cap-add=NET_ADMIN --cap-add=NET_RAW \
+      --security-opt=no-new-privileges \
+      --hostname "harness-$VARIANT" \
+      -v "$VERIFY_DIR:/workspace" -w /workspace \
+      -v "harness-cache-$VARIANT:/cache" \
+      -e "SOURCE_DATE_EPOCH=$epoch" -e "HARNESS_COMMIT=$commit" \
+      "$@" </dev/null; then
+    status=0
+  else
+    status=$?
+  fi
+  if [ "$status" -eq 0 ]; then
+    printf 'harnessw: verify PASSED: commit %s, %s\n' "$short" "$REF" >&2
+  else
+    printf 'harnessw: verify FAILED (exit %s): commit %s, %s\n' "$status" "$short" "$REF" >&2
+  fi
+  return "$status"
 }
 
 image_label() {
@@ -398,6 +463,8 @@ case "$cmd" in
     doctor ;;
   pin)
     shift; load_props; pin "$@" ;;
+  verify)
+    shift; load_props; ensure_image; verify "$@" ;;
   --)
     shift; load_props; ensure_image; run_container harness-claude "$@" ;;
   *)

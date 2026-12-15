@@ -30,6 +30,7 @@ memory=8g
 |---------|--------------|
 | `./harnessw [args]` | Runs `claude [args]` in the sandbox. Use `./harnessw -- [args]` if an argument clashes with a harnessw command. |
 | `./harnessw version` | Shows the pinned variant, version, Claude Code version and image |
+| `./harnessw verify` | Runs the deterministic checks on the committed `HEAD` in a fresh sandbox. The exit status is the verdict. See [Verification](#verification). |
 | `./harnessw doctor` | Checks the setup: pin file, API key, Docker daemon, image digest and variant, image signature (provenance), resource limits, that the sandbox starts with its firewall verified, and whether a newer version is available. Exits non-zero if any check fails. |
 | `./harnessw pin [VERSION] [--variant N]` | Re-runs the installer to pin `VERSION`, newer or older (default: `latest`), and optionally switch variant |
 
@@ -41,9 +42,20 @@ The image is always run as `image/variant@sha256:…`, never by tag. Docker chec
 
 The pinned digest's build provenance (a Sigstore-signed attestation from `publish-sandbox.yml`) is verified when the pin is written (install/pin), using a logged-in `gh` or else `cosign` 2.5 or later (see [installer](../installer/README.md#signature-verification)). `./harnessw doctor` checks it again and reports `ok` when it verifies, `warn` when neither verifier is available, and `FAIL` when verification fails. With `HARNESS_REQUIRE_SIGNATURE=1`, pin and doctor fail when the provenance can't be checked.
 
+## Verification
+
+`./harnessw verify` is the authoritative check of a change. Run it locally, and in CI as a required status check:
+
+- **What it checks:** a clean copy of the committed `HEAD`. Uncommitted, untracked and ignored files are left out, and so are submodule contents.
+- **Where:** a fresh container from the pinned digest, with no agent, no Claude state and no API key. The firewall and the CPU/memory limits still apply.
+- **Environment:** normalised: `TZ=UTC`, `LANG=C.UTF-8`, `CI=true`, umask `022`, and `SOURCE_DATE_EPOCH` set to the commit time.
+- **Which checks:** `.harness/verify` if the repository has one. Otherwise the variant's defaults: for `java`, `mvn verify` or `gradle check` (using `./mvnw` / `./gradlew` if present) in batch mode with no test retries. `base` has no defaults, so it needs `.harness/verify`.
+- **`.harness/verify` format:** an executable file is run directly; otherwise it's run with `bash`.
+
 ## What it passes to `docker run`
 
 - The repository root mounted at `/workspace`.
+- `.harness/` mounted read-only on top, so the agent can't change the pin, the firewall allowlist or the verification checks.
 - The repository's `.git/config` and `.git/hooks` (and those of any submodules under `.git/modules`) mounted read-only on top. Git hooks and config can run code on the host, so the agent can use git, including committing, but can't change either.
 - A named volume, `harness-cache-<variant>`, mounted at `/cache` for dependency caches.
 - A per-repository named volume, `harness-claude-<repo>-<hash>`, mounted at `/home/agent/.claude`. It holds Claude's sessions and history, so `./harnessw --resume <id>` and `./harnessw --continue` work across runs. When an interactive session ends, the resume command printed is the `harnessw` one. `./harnessw version` shows the volume name; delete it with `docker volume rm` to start fresh.

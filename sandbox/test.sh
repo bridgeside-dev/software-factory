@@ -37,6 +37,7 @@ smoke_test() {
   ws="$(mktemp -d)"
   mkdir "$ws/.harness"
   printf '# test\n*.github.com\n' > "$ws/.harness/allowed-domains.txt"
+  # shellcheck disable=SC2016 # the script is expanded inside the sandbox
   run -v "$ws:/workspace:ro" "$image" bash -euc '
     # set -e ignores negated commands ("! cmd"), so use refute for expected failures.
     refute() { if "$@"; then echo "FAIL: succeeded: $*" >&2; exit 1; fi; }

@@ -29,6 +29,9 @@ jobs:
             wrapper/test.sh \
             sandbox/test.sh \
             sandbox/base/entrypoint.sh \
+            sandbox/base/harness-claude.sh \
+            sandbox/base/harness-verify.sh \
+            sandbox/variants/*/verify.sh \
             sandbox/base/firewall/init-firewall.sh \
             sandbox/variants/*/smoke-test.sh
 

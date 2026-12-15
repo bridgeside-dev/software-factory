@@ -51,6 +51,7 @@ RUN ln -s /cache/m2 /home/agent/.m2 \
 
 COPY sandbox/variants/java/allowed-domains.txt /etc/harness/allowed-domains.d/50-java.txt
 COPY config/variants/java.md                   /etc/harness/claude.d/50-java.md
+COPY sandbox/variants/java/verify.sh           /usr/local/lib/harness/verify-variant
 COPY sandbox/variants/java/maven-settings.xml  /etc/harness/maven/settings.xml
 
 ENV HARNESS_VERSION=${HARNESS_VERSION} \

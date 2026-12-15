@@ -8,6 +8,7 @@ sandbox/
 │   ├── Dockerfile
 │   ├── entrypoint.sh         # firewall → user setup → drop privileges → exec
 │   ├── harness-claude.sh     # runs claude; swaps its resume hint for ./harnessw --resume
+│   ├── harness-verify.sh     # entry point for ./harnessw verify
 │   └── firewall/
 │       ├── init-firewall.sh  # egress proxy + default-deny iptables, verification
 │       ├── tinyproxy.conf    # proxy config (domain allowlist, logging)
@@ -78,6 +79,7 @@ Create `variants/<name>/` with:
 - a `Dockerfile` that starts `ARG BASE_IMAGE` / `FROM ${BASE_IMAGE}`, installs pinned tools, symlinks cache directories into `/cache`, and sets `HARNESS_VARIANT=<name>` and `LABEL dev.harness.variant=<name>`
 - `allowed-domains.txt`, copied to `/etc/harness/allowed-domains.d/`
 - proxy settings for any tool that ignores `HTTP(S)_PROXY`
+- optionally, `verify.sh`, the variant's default checks for `./harnessw verify`, copied to `/usr/local/lib/harness/verify-variant`
 - optionally, `smoke-test.sh`
 
 Add the variant's Claude guidance at `config/variants/<name>.md`. CI discovers the new variant folder automatically.
