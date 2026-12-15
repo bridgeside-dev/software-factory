@@ -4,7 +4,7 @@ set -euo pipefail
 java -version
 mvn -v
 gradle --version --quiet >/dev/null
-test -w "$HOME/.m2" && test -w "$HOME/.gradle"
+test -w /cache
 curl -sS --max-time 10 -o /dev/null https://repo.maven.apache.org/maven2/
 
 # Dependency resolution through the egress proxy, with an empty local repo.

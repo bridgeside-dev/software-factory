@@ -1,16 +1,10 @@
-# Publishes a release when a semver tag vX.Y.Z is pushed. Builds the
-# multi-arch (amd64 + arm64) sandbox images and pushes them to GHCR:
-#   ghcr.io/<owner>/<repo>/base:X.Y.Z
-#   ghcr.io/<owner>/<repo>/<variant>:X.Y.Z   (one per sandbox/variants/*)
-# Each image is also tagged `latest` and `sha-<commit>`. Every variant is
-# rebuilt from the base digest built in the same run, so one version number
-# means the same base, Claude Code and config across all variants.
-# The tagged commit must be on main.
+# Publishes a release when a tag vX.Y.Z is pushed. Builds the sandbox images
+# (base and every variant) for amd64 and arm64 and pushes them to GHCR as
+#   ghcr.io/<owner>/<repo>/<image>:X.Y.Z   and   :latest
+# each with a signed build provenance attestation, which the installer checks.
 #
-# Each platform is built natively on its own runner (no QEMU) and pushed by
-# digest only; a merge job then combines the per-platform digests into one
-# multi-arch index, tags it and attests the index digest. See
-# https://docs.docker.com/build/ci/github-actions/multi-platform/
+# Each architecture is built on its own native runner and pushed as
+# X.Y.Z-amd64 / X.Y.Z-arm64; the publish job combines the two into X.Y.Z.
 name: Publish sandbox
 
 on:
@@ -20,9 +14,9 @@ on:
 permissions:
   contents: read
 
+# One release at a time, so `latest` ends up on the newest one.
 concurrency:
   group: publish-sandbox
-  cancel-in-progress: false
 
 jobs:
   plan:
@@ -30,238 +24,88 @@ jobs:
     outputs:
       prefix: ${{ steps.plan.outputs.prefix }}
       version: ${{ steps.plan.outputs.version }}
-      variants: ${{ steps.plan.outputs.variants }}
+      images: ${{ steps.plan.outputs.images }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
-      - name: Compute version, image prefix and variant list
-        id: plan
+      - id: plan
         run: |
+          # The installer only trusts images built from vX.Y.Z tags, on main.
           if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::tag $GITHUB_REF_NAME is not a release tag (vMAJOR.MINOR.PATCH)"; exit 1
+            echo "::error::$GITHUB_REF_NAME is not a release tag (vMAJOR.MINOR.PATCH)"; exit 1
           fi
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::tag $GITHUB_REF_NAME points to a commit that is not on main"; exit 1
+            echo "::error::$GITHUB_REF_NAME is not on main"; exit 1
           fi
-          echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          variants=$(find sandbox/variants -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | jq -Rsc 'split("\n") | map(select(length > 0))')
-          echo "variants=$variants" >> "$GITHUB_OUTPUT"
+          {
+            echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}"
+            echo "version=${GITHUB_REF_NAME#v}"
+            echo "images=$( (echo base; ls sandbox/variants) | jq -Rsc 'split("\n") | map(select(. != ""))')"
+          } >> "$GITHUB_OUTPUT"
 
   test:
     needs: plan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - name: Build and smoke-test all images (amd64)
-        run: sandbox/test.sh
+      - run: sandbox/test.sh && wrapper/test.sh
 
-  # Build base once per platform on a native runner; push by digest only.
-  base-build:
+  # Build base, then each variant on top of it, for one architecture.
+  build:
     needs: [plan, test]
-    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     permissions:
       contents: read
       packages: write
+    env:
+      PREFIX: ${{ needs.plan.outputs.prefix }}
+      TAG: ${{ needs.plan.outputs.version }}-${{ matrix.arch }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          docker build -f sandbox/base/Dockerfile --build-arg "HARNESS_VERSION=$VERSION" -t "$PREFIX/base:$TAG" .
+          docker push "$PREFIX/base:$TAG"
+          for dir in sandbox/variants/*/; do
+            variant="$(basename "$dir")"
+            docker build -f "sandbox/variants/$variant/Dockerfile" --build-arg "HARNESS_VERSION=$VERSION" \
+              --build-arg "BASE_IMAGE=$PREFIX/base:$TAG" -t "$PREFIX/$variant:$TAG" .
+            docker push "$PREFIX/$variant:$TAG"
+          done
+
+  # Combine the two architectures into X.Y.Z and latest, and sign it.
+  publish:
+    needs: [plan, build]
     strategy:
       matrix:
-        include:
-          - platform: linux/amd64
-            runner: ubuntu-24.04
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-    steps:
-      - name: Prepare
-        env:
-          PLATFORM: ${{ matrix.platform }}
-        run: echo "PLATFORM_PAIR=${PLATFORM//\//-}" >> "$GITHUB_ENV"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push base (${{ matrix.platform }}) by digest
-        id: build
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
-        with:
-          context: .
-          file: sandbox/base/Dockerfile
-          platforms: ${{ matrix.platform }}
-          build-args: HARNESS_VERSION=${{ needs.plan.outputs.version }}
-          outputs: type=image,name=${{ needs.plan.outputs.prefix }}/base,push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=base-${{ env.PLATFORM_PAIR }}
-          cache-to: type=gha,mode=max,scope=base-${{ env.PLATFORM_PAIR }}
-      - name: Export digest
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/digests"
-          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: digests-base-${{ env.PLATFORM_PAIR }}
-          path: ${{ runner.temp }}/digests/*
-          if-no-files-found: error
-          retention-days: 1
-
-  # Merge the per-platform base digests into one index, tag it and attest the
-  # index digest (the digest installs pin and verify).
-  base:
-    needs: [plan, base-build]
+        image: ${{ fromJSON(needs.plan.outputs.images) }}
     runs-on: ubuntu-latest
     permissions:
       packages: write
-      # Keyless (Sigstore) build provenance attestation for the index digest.
-      # Verified by the installer and `harnessw doctor` with `gh attestation verify`.
-      id-token: write
+      id-token: write           # keyless (Sigstore) signing
       attestations: write
       artifact-metadata: write
-    outputs:
-      digest: ${{ steps.merge.outputs.digest }}
+    env:
+      IMAGE: ${{ needs.plan.outputs.prefix }}/${{ matrix.image }}
+      VERSION: ${{ needs.plan.outputs.version }}
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          path: ${{ runner.temp }}/digests
-          pattern: digests-base-*
-          merge-multiple: true
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Create base index and tags
-        id: merge
-        working-directory: ${{ runner.temp }}/digests
+      - run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
         env:
-          IMAGE: ${{ needs.plan.outputs.prefix }}/base
-          VERSION: ${{ needs.plan.outputs.version }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - id: merge
         run: |
-          sources=()
-          for d in *; do sources+=("$IMAGE@sha256:$d"); done
-          docker buildx imagetools create \
-            -t "$IMAGE:$VERSION" -t "$IMAGE:sha-$GITHUB_SHA" -t "$IMAGE:latest" \
-            "${sources[@]}"
-          digest=$(docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{json .Manifest}}' | jq -r .digest)
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
-      - name: Attest base build provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+          docker buildx imagetools create -t "$IMAGE:$VERSION" -t "$IMAGE:latest" \
+            "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          echo "digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-name: ${{ needs.plan.outputs.prefix }}/base
+          subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.merge.outputs.digest }}
           push-to-registry: true
-      - name: Summary
-        run: |
-          echo "### base \`${{ needs.plan.outputs.version }}\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "\`${{ needs.plan.outputs.prefix }}/base@${{ steps.merge.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"
-
-  # Build each variant once per platform on a native runner, FROM the merged
-  # base index digest (each platform resolves its matching base); push by
-  # digest only.
-  variants-build:
-    needs: [plan, base]
-    runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: ${{ fromJSON(needs.plan.outputs.variants) }}
-        platform: [linux/amd64, linux/arm64]
-        include:
-          - platform: linux/amd64
-            runner: ubuntu-24.04
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-    steps:
-      - name: Prepare
-        env:
-          PLATFORM: ${{ matrix.platform }}
-        run: echo "PLATFORM_PAIR=${PLATFORM//\//-}" >> "$GITHUB_ENV"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push ${{ matrix.variant }} (${{ matrix.platform }}) by digest
-        id: build
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
-        with:
-          context: .
-          file: sandbox/variants/${{ matrix.variant }}/Dockerfile
-          platforms: ${{ matrix.platform }}
-          build-args: |
-            BASE_IMAGE=${{ needs.plan.outputs.prefix }}/base@${{ needs.base.outputs.digest }}
-            HARNESS_VERSION=${{ needs.plan.outputs.version }}
-          outputs: type=image,name=${{ needs.plan.outputs.prefix }}/${{ matrix.variant }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=${{ matrix.variant }}-${{ env.PLATFORM_PAIR }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.variant }}-${{ env.PLATFORM_PAIR }}
-      - name: Export digest
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/digests"
-          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: digests-${{ matrix.variant }}-${{ env.PLATFORM_PAIR }}
-          path: ${{ runner.temp }}/digests/*
-          if-no-files-found: error
-          retention-days: 1
-
-  # Merge each variant's per-platform digests into one index, tag it and
-  # attest the index digest.
-  variants:
-    needs: [plan, variants-build]
-    runs-on: ubuntu-latest
-    permissions:
-      packages: write
-      id-token: write
-      attestations: write
-      artifact-metadata: write
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: ${{ fromJSON(needs.plan.outputs.variants) }}
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          path: ${{ runner.temp }}/digests
-          pattern: digests-${{ matrix.variant }}-*
-          merge-multiple: true
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Create ${{ matrix.variant }} index and tags
-        id: merge
-        working-directory: ${{ runner.temp }}/digests
-        env:
-          IMAGE: ${{ needs.plan.outputs.prefix }}/${{ matrix.variant }}
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          sources=()
-          for d in *; do sources+=("$IMAGE@sha256:$d"); done
-          docker buildx imagetools create \
-            -t "$IMAGE:$VERSION" -t "$IMAGE:sha-$GITHUB_SHA" -t "$IMAGE:latest" \
-            "${sources[@]}"
-          digest=$(docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{json .Manifest}}' | jq -r .digest)
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
-      - name: Attest ${{ matrix.variant }} build provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ${{ needs.plan.outputs.prefix }}/${{ matrix.variant }}
-          subject-digest: ${{ steps.merge.outputs.digest }}
-          push-to-registry: true
-      - name: Summary
-        run: |
-          echo "### ${{ matrix.variant }} \`${{ needs.plan.outputs.version }}\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "\`${{ needs.plan.outputs.prefix }}/${{ matrix.variant }}@${{ steps.merge.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"

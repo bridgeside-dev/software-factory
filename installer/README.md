@@ -3,28 +3,28 @@
 `install.sh` installs the sandbox wrapper into a git repository. Run it from anywhere inside the target repository:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/main/installer/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/main/installer/install.sh | sh -s -- --variant java
 
-# choose a variant / version explicitly
+# a specific version
 curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/main/installer/install.sh \
   | sh -s -- --variant java --version 1.2.0
 ```
 
-| Option | Env var | Default |
-|--------|---------|---------|
-| `--variant NAME` | `HARNESS_VARIANT` | `base`. Use `java` for Java repositories. |
-| `--version V` | `HARNESS_VERSION` | `latest` |
-| `--image PREFIX` | `HARNESS_IMAGE` | `ghcr.io/bridgeside-dev/software-factory` |
-| | `HARNESS_REQUIRE_SIGNATURE` | unset. Set to `1` to fail when provenance can't be verified. |
+| Option | Default |
+|--------|---------|
+| `--variant NAME` | `base`. Use `java` for Java repositories. |
+| `--version V` | `latest` |
+| `--image PREFIX` | `ghcr.io/bridgeside-dev/software-factory` |
+
+Set `HARNESS_REQUIRE_SIGNATURE=1` to fail instead of warn when the image's provenance can't be verified.
 
 ## What it does
 
-1. Checks for git and a running Docker daemon.
-2. Resolves `<image>/<variant>:<version>` to its multi-arch digest.
-3. Verifies the digest's build provenance (see below).
-4. Pulls the image by digest and checks its variant label.
-5. Copies `harnessw` out of that image without running it.
-6. Writes `harnessw`, `.harness/wrapper.properties` (keeping any `cpus=` and `memory=` limits already set) and, if missing, `.harness/allowed-domains.txt`.
+1. Resolves `<image>/<variant>:<version>` to its multi-arch digest.
+2. Verifies the digest's build provenance (see below).
+3. Pulls the image by digest.
+4. Copies `harnessw` out of that image without running it.
+5. Writes the pin to `.harness/wrapper.properties` (keeping any other settings in it) and, if missing, creates `.harness/allowed-domains.txt`.
 
 It only writes inside the target repository. All the logic is inside `main()`, so a partially downloaded script won't run. `./harnessw pin` uses this same script.
 

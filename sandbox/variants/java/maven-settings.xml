@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Global Maven settings for the sandbox (passed via MAVEN_ARGS=-gs ...):
-     route all repository traffic through the sandbox's egress proxy.
-     Maven ignores HTTP(S)_PROXY and JVM proxy properties. -->
+     keep the local repository in the /cache volume, and route repository
+     traffic through the egress proxy (Maven ignores HTTP(S)_PROXY). -->
 <settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+  <localRepository>/cache/m2/repository</localRepository>
   <proxies>
     <proxy>
       <id>harness-https</id>

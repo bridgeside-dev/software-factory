@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Build the base image and every variant locally, then smoke-test each one:
 # firewall applied and verified, agent is unprivileged, toolchain works.
-#
-#   sandbox/test.sh                 # build + test all variants
-#   sandbox/test.sh java            # build base + the java variant only
+# Images are tagged software-factory/<variant>:$TAG (default: test).
 #
 # Set OS_IMAGE / JDK_IMAGE to use a registry mirror if Docker Hub rate-limits
 # you, e.g. OS_IMAGE=mirror.gcr.io/library/debian:trixie-slim
@@ -17,13 +15,8 @@ build_args=()
 [ -n "${OS_IMAGE:-}" ] && build_args+=(--build-arg "OS_IMAGE=$OS_IMAGE")
 [ -n "${JDK_IMAGE:-}" ] && build_args+=(--build-arg "JDK_IMAGE=$JDK_IMAGE")
 
-if [ $# -gt 0 ]; then
-  variants=("$@")
-else
-  variants=()
-  while IFS= read -r v; do variants+=("$v"); done \
-    < <(find sandbox/variants -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort)
-fi
+variants=()
+while IFS= read -r v; do variants+=("$v"); done < <(ls sandbox/variants)
 
 run() {
   docker run --rm --cap-add=NET_ADMIN --cap-add=NET_RAW --security-opt=no-new-privileges "$@"

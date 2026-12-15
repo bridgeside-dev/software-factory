@@ -22,23 +22,23 @@ cpus=4
 memory=8g
 ```
 
-`cpus` takes a number of CPUs (`4`, `2.5`) and `memory` a size (`512m`, `8g`); swap is capped at the same value as `memory`. The environment variables `HARNESS_CPUS` and `HARNESS_MEMORY` override them. `./harnessw pin` keeps these values.
+`cpus` and `memory` are passed to `docker run --cpus` / `--memory` (swap is capped at the same value). `./harnessw pin` keeps them.
 
 ## Usage
 
 | Command | What it does |
 |---------|--------------|
 | `./harnessw [args]` | Runs `claude [args]` in the sandbox. Use `./harnessw -- [args]` if an argument clashes with a harnessw command. |
-| `./harnessw version` | Shows the pinned variant, version, Claude Code version and image |
+| `./harnessw version` | Shows the pinned variant, version and image |
 | `./harnessw verify` | Runs the deterministic checks on the committed `HEAD` in a fresh sandbox. The exit status is the verdict. See [Verification](#verification). |
-| `./harnessw doctor` | Checks the setup: pin file, API key, Docker daemon, image digest and variant, resource limits, and that the sandbox starts with its firewall verified. Exits non-zero if any check fails. |
+| `./harnessw doctor` | Starts the sandbox without Claude, which sets up and checks the firewall. Fails if anything is wrong. |
 | `./harnessw pin [VERSION] [--variant N]` | Re-runs the installer to pin `VERSION`, newer or older (default: `latest`), and optionally switch variant |
 
 `ANTHROPIC_API_KEY` must be set in your environment.
 
 ## Digest verification
 
-The image is always run as `image/variant@sha256:…`, never by tag. Docker checks pulled content against the digest. `harnessw` also confirms that the local image's recorded digest and its `dev.harness.variant` label match the pin.
+The image is always run as `image/variant@sha256:…`, never by tag. Docker checks pulled content against the digest.
 
 The pinned digest's build provenance (a Sigstore-signed attestation from `publish-sandbox.yml`) is verified when the pin is written (install/pin), using a logged-in `gh` or else `cosign` 2.5 or later (see [installer](../installer/README.md#signature-verification)). With `HARNESS_REQUIRE_SIGNATURE=1`, pin fails when the provenance can't be checked.
 

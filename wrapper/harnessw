@@ -8,148 +8,81 @@ set -eu
 
 INSTALL_URL="${HARNESS_INSTALL_URL:-https://raw.githubusercontent.com/bridgeside-dev/software-factory/main/installer/install.sh}"
 
-die() { printf 'harnessw: %s\n' "$*" >&2; exit 1; }
-
 usage() {
   cat <<'EOF'
 Usage: ./harnessw [command] [args...]
 
-Commands:
-  (default)                       Run Claude Code in the sandbox; args go to claude
-  -- [claude args...]             Same, for claude args that clash with harnessw's
-  version                         Show the pinned sandbox and Claude Code versions
-  doctor                          Check that everything needed to run the sandbox works
-  verify                          Run the deterministic checks (build, tests, ...) on
-                                  the committed HEAD in a fresh sandbox; exit status
-                                  is the verdict
-  pin [VERSION] [--variant N]     Pin VERSION (default: latest), newer or older,
-                                  and optionally switch variant
-  help                            Show this help
+  (no command)                 Run Claude Code in the sandbox; args go to claude
+  -- [claude args...]          Same, for claude args that clash with these commands
+  verify                       Run the checks (build, tests) on the committed HEAD
+                               in a fresh sandbox; the exit status is the verdict
+  doctor                       Check that the sandbox starts
+  version                      Show the pinned sandbox
+  pin [VERSION] [--variant N]  Pin another version (default: latest) or variant
 
-Environment:
-  ANTHROPIC_API_KEY               Required. Passed into the sandbox.
-  HARNESS_REQUIRE_SIGNATURE=1     Fail pin if the image's provenance cannot be
-                                  verified (needs cosign or a logged-in gh)
-  HARNESS_CPUS=N                  Limit the sandbox to N CPUs (e.g. 4, 2.5);
-                                  overrides cpus= in .harness/wrapper.properties
-  HARNESS_MEMORY=SIZE             Limit the sandbox's memory, swap included
-                                  (e.g. 8g, 512m); overrides memory= in
-                                  .harness/wrapper.properties
+ANTHROPIC_API_KEY must be set.
 EOF
 }
+
+die() { printf 'harnessw: %s\n' "$*" >&2; exit 1; }
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 PROPS="$ROOT/.harness/wrapper.properties"
 
-# Named volume holding Claude's state (sessions, history) for this repository.
+# Docker volume for Claude's sessions and history, one per repository.
 repo_name="$(basename "$ROOT" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_.-' '-' | sed 's/-*$//')"
 SESSION_VOLUME="harness-claude-${repo_name:-repo}-$(printf '%s' "$ROOT" | cksum | cut -d ' ' -f 1)"
 
+# prop KEY: a value from wrapper.properties (whitespace removed).
 prop() { sed -n "s/^$1=//p" "$PROPS" | tail -n 1 | tr -d '[:space:]'; }
 
 load_props() {
-  [ -f "$PROPS" ] || die "missing $PROPS; re-run the installer"
+  [ -f "$PROPS" ] || die "missing $PROPS; run the installer"
   IMAGE="$(prop image)"
   VARIANT="$(prop variant)"
   VERSION="$(prop version)"
-  DIGEST="$(prop digest)"
-  if [ -z "$IMAGE" ] || [ -z "$VARIANT" ]; then die "image and variant must be set in $PROPS"; fi
-  printf '%s' "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$' || die "invalid digest in $PROPS: '$DIGEST'"
-  REF="$IMAGE/$VARIANT@$DIGEST"
+  REF="$IMAGE/$VARIANT@$(prop digest)"
 }
 
-# Resource limits for the sandbox: HARNESS_CPUS / HARNESS_MEMORY, else cpus= /
-# memory= in wrapper.properties; empty means no limit. Sets CPUS and MEMORY;
-# returns 1 with LIMITS_ERR set if a value is invalid.
-load_limits() {
-  CPUS="${HARNESS_CPUS:-$(prop cpus)}"
-  MEMORY="${HARNESS_MEMORY:-$(prop memory)}"
-  LIMITS_ERR=""
-  if [ -n "$CPUS" ] && { ! printf '%s' "$CPUS" | grep -Eq '^([0-9]+(\.[0-9]+)?|\.[0-9]+)$' \
-      || ! printf '%s' "$CPUS" | grep -q '[1-9]'; }; then
-    LIMITS_ERR="invalid cpus '$CPUS': use a positive number of CPUs, e.g. 4 or 2.5 (HARNESS_CPUS or cpus= in $PROPS)"
-    return 1
-  fi
-  if [ -n "$MEMORY" ] && { ! printf '%s' "$MEMORY" | grep -Eq '^[0-9]+[bkmgBKMG]?$' \
-      || ! printf '%s' "$MEMORY" | grep -q '[1-9]'; }; then
-    LIMITS_ERR="invalid memory '$MEMORY': use a positive size with an optional b, k, m or g unit, e.g. 8g or 512m (HARNESS_MEMORY or memory= in $PROPS)"
-    return 1
-  fi
-}
-
-# limits_summary: the effective limits, for messages.
-limits_summary() {
-  if [ -z "$CPUS" ] && [ -z "$MEMORY" ]; then
-    printf 'no limits\n'
-  else
-    printf 'cpus=%s memory=%s\n' "${CPUS:-unlimited}" "${MEMORY:-unlimited}"
-  fi
-}
-
-require_docker() {
-  command -v docker >/dev/null 2>&1 || die "docker is not installed"
-  docker info >/dev/null 2>&1 || die "cannot reach the docker daemon; is Docker Desktop running?"
-}
-
-# Pull by digest. Docker verifies the content against the digest, so a tag
-# being moved or a registry serving different content cannot change what runs.
+# Pull the pinned image if it isn't here yet. It's pulled by digest, so Docker
+# checks the content: a moved tag or a tampered registry can't change what runs.
 ensure_image() {
-  require_docker
-  if ! docker image inspect "$REF" >/dev/null 2>&1; then
-    printf 'harnessw: pulling %s (%s)\n' "$VARIANT" "$VERSION" >&2
-    docker pull "$REF" >&2 || die "failed to pull $REF"
-  fi
-  docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$REF" \
-    | grep -qx "$IMAGE/$VARIANT@$DIGEST" || die "local image does not match pinned digest $DIGEST"
-  label="$(docker image inspect --format '{{index .Config.Labels "dev.harness.variant"}}' "$REF")"
-  [ "$label" = "$VARIANT" ] || die "image variant '$label' does not match pinned variant '$VARIANT'"
+  docker info >/dev/null 2>&1 || die "cannot reach Docker; is Docker Desktop running?"
+  docker image inspect "$REF" >/dev/null 2>&1 || docker pull "$REF" >&2 || die "failed to pull $REF"
 }
 
-run_container() {
-  [ -n "${ANTHROPIC_API_KEY:-}" ] || die "ANTHROPIC_API_KEY is not set"
-  load_limits || die "$LIMITS_ERR"
+# Docker options for every sandbox run: the capabilities the entrypoint needs
+# to set up the firewall, the dependency cache, the resource limits from
+# wrapper.properties and, on Linux, your uid/gid so files the sandbox writes
+# are owned by you. Callers word-split this on purpose; no value has spaces.
+common_opts() {
+  opts="--rm --cap-add=NET_ADMIN --cap-add=NET_RAW --security-opt=no-new-privileges"
+  opts="$opts -v harness-cache-$VARIANT:/cache"
+  cpus="$(prop cpus)"
+  memory="$(prop memory)"
+  if [ -n "$cpus" ]; then opts="$opts --cpus $cpus"; fi
+  # Swap gets the same limit, so the memory limit can't be bypassed by swapping.
+  if [ -n "$memory" ]; then opts="$opts --memory $memory --memory-swap $memory"; fi
+  if [ "$(uname -s)" = Linux ]; then opts="$opts -e HARNESS_UID=$(id -u) -e HARNESS_GID=$(id -g)"; fi
+  printf '%s\n' "$opts"
+}
 
-  # Build docker options by prepending to "$@" (the command for the container).
+# run CMD...: run CMD (Claude) interactively in the sandbox, on the repository.
+run() {
+  [ -n "${ANTHROPIC_API_KEY:-}" ] || die "ANTHROPIC_API_KEY is not set"
   set -- "$REF" "$@"
 
-  # CPU and memory limits. Swap is capped at the same value so the memory
-  # limit cannot be bypassed by swapping.
-  if [ -n "$CPUS" ]; then
-    set -- --cpus "$CPUS" "$@"
-  fi
-  if [ -n "$MEMORY" ]; then
-    set -- --memory "$MEMORY" --memory-swap "$MEMORY" "$@"
-  fi
-
-  # On Linux, files written to the bind mount should belong to the host user.
-  if [ "$(uname -s)" = Linux ]; then
-    set -- -e "HARNESS_UID=$(id -u)" -e "HARNESS_GID=$(id -g)" "$@"
-  fi
-
-  # Commit as the developer, not as the container user.
-  name="$(git -C "$ROOT" config user.name 2>/dev/null || true)"
-  email="$(git -C "$ROOT" config user.email 2>/dev/null || true)"
-  if [ -n "$name" ]; then
-    set -- -e "GIT_AUTHOR_NAME=$name" -e "GIT_COMMITTER_NAME=$name" "$@"
-  fi
-  if [ -n "$email" ]; then
-    set -- -e "GIT_AUTHOR_EMAIL=$email" -e "GIT_COMMITTER_EMAIL=$email" "$@"
-  fi
-
-  # Git runs code from the repository's hooks and config on the host (hooks
-  # on commit/checkout; config via core.hooksPath, core.fsmonitor, filter and
-  # diff drivers, aliases). Mount them read-only so the agent can still use
-  # git, including committing, but can't plant anything that git on the host
-  # would later execute. Submodule git dirs under .git/modules are covered too.
+  # Git runs code from .git/hooks and .git/config on your machine (hooks on
+  # commit; config through settings like core.hooksPath). Mount both read-only,
+  # for the repository and any submodules, so the agent can use git but can't
+  # plant code that git would later run outside the sandbox.
   if [ -d "$ROOT/.git" ]; then
-    gitdirs="$(
-      printf '%s\n' "$ROOT/.git"
+    gitdirs="$(printf '%s\n' "$ROOT/.git"
       if [ -d "$ROOT/.git/modules" ]; then
         find "$ROOT/.git/modules" -type d -name objects -prune -exec dirname {} \;
-      fi
-    )"
+      fi)"
     while IFS= read -r gitdir; do
-      if ! { [ -f "$gitdir/HEAD" ] && [ -f "$gitdir/config" ] && [ -d "$gitdir/objects" ]; }; then continue; fi
+      if [ ! -f "$gitdir/config" ]; then continue; fi
       mkdir -p "$gitdir/hooks"
       inner="/workspace${gitdir#"$ROOT"}"
       set -- -v "$gitdir/config:$inner/config:ro" -v "$gitdir/hooks:$inner/hooks:ro" "$@"
@@ -158,221 +91,84 @@ $gitdirs
 EOF
   fi
 
-  # .harness/ holds the pin, the firewall allowlist and the verification
-  # config: read-only for the agent.
-  if [ -d "$ROOT/.harness" ]; then
-    set -- -v "$ROOT/.harness:/workspace/.harness:ro" "$@"
-  fi
+  # .harness/ (the pin, the firewall allowlist, the checks) is read-only too.
+  if [ -d "$ROOT/.harness" ]; then set -- -v "$ROOT/.harness:/workspace/.harness:ro" "$@"; fi
 
-  if [ -t 0 ] && [ -t 1 ]; then
-    set -- -t "$@"
-  fi
+  # Commits made in the sandbox are attributed to you.
+  name="$(git -C "$ROOT" config user.name || true)"
+  email="$(git -C "$ROOT" config user.email || true)"
+  if [ -n "$name" ]; then set -- -e "GIT_AUTHOR_NAME=$name" -e "GIT_COMMITTER_NAME=$name" "$@"; fi
+  if [ -n "$email" ]; then set -- -e "GIT_AUTHOR_EMAIL=$email" -e "GIT_COMMITTER_EMAIL=$email" "$@"; fi
 
-  exec docker run --rm -i \
-    --cap-add=NET_ADMIN --cap-add=NET_RAW \
-    --security-opt=no-new-privileges \
-    --hostname "harness-$VARIANT" \
+  if [ -t 0 ] && [ -t 1 ]; then set -- -t "$@"; fi
+
+  # shellcheck disable=SC2046 # common_opts is word-split on purpose
+  exec docker run -i $(common_opts) \
     -v "$ROOT:/workspace" -w /workspace \
-    -v "harness-cache-$VARIANT:/cache" \
     -v "$SESSION_VOLUME:/home/agent/.claude" \
-    -e ANTHROPIC_API_KEY -e TERM -e COLORTERM \
-    -e "HARNESSW_CMD=$0" \
+    -e ANTHROPIC_API_KEY -e TERM -e COLORTERM -e "HARNESSW_CMD=$0" \
     "$@"
 }
 
-# verify: run the deterministic checks against the committed HEAD, in a fresh
-# sandbox from the pinned digest, with no agent, no Claude state and no API
-# key. The exit status is the verdict. Checks are .harness/verify if the
-# repository has one, otherwise the variant's defaults.
+# verify: run the checks on a clean copy of the committed HEAD in a fresh
+# sandbox: no agent, no Claude state, no API key. The exit status is the verdict.
 verify() {
-  [ $# -eq 0 ] || die "verify takes no arguments"
-  load_limits || die "$LIMITS_ERR"
-  commit="$(git -C "$ROOT" rev-parse --verify --quiet HEAD)" || die "verify needs a commit: it checks HEAD"
-  short="$(printf '%s' "$commit" | cut -c1-12)"
+  commit="$(git -C "$ROOT" rev-parse --verify --quiet HEAD)" || die "nothing to verify: no commits"
   if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
-    printf 'harnessw: verifying HEAD (%s); uncommitted changes are not included\n' "$short" >&2
+    echo "harnessw: verifying HEAD; uncommitted changes are not included" >&2
   fi
   if [ -f "$ROOT/.gitmodules" ]; then
-    printf 'harnessw: note: submodule contents are not included in verification\n' >&2
+    echo "harnessw: submodule contents are not included" >&2
   fi
 
-  # A clean copy of HEAD: no untracked or ignored files, no build output.
-  VERIFY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/harness-verify.XXXXXX")"
-  trap 'rm -rf "$VERIFY_DIR"' EXIT
+  dir="$(mktemp -d "${TMPDIR:-/tmp}/harness-verify.XXXXXX")"
+  trap 'rm -rf "$dir"' EXIT
   trap 'exit 130' INT TERM
-  git -C "$ROOT" archive --format=tar "$commit" | tar -x -C "$VERIFY_DIR" \
-    || die "could not export HEAD"
-  epoch="$(git -C "$ROOT" log -1 --format=%ct "$commit")"
+  git -C "$ROOT" archive "$commit" | tar -x -C "$dir"
 
-  set -- "$REF" harness-verify
-  if [ -n "$CPUS" ]; then
-    set -- --cpus "$CPUS" "$@"
-  fi
-  if [ -n "$MEMORY" ]; then
-    set -- --memory "$MEMORY" --memory-swap "$MEMORY" "$@"
-  fi
-  if [ "$(uname -s)" = Linux ]; then
-    set -- -e "HARNESS_UID=$(id -u)" -e "HARNESS_GID=$(id -g)" "$@"
-  fi
-
-  printf 'harnessw: verifying %s (%s %s, commit %s)\n' "$ROOT" "$VARIANT" "$VERSION" "$short" >&2
-  if docker run --rm \
-      --cap-add=NET_ADMIN --cap-add=NET_RAW \
-      --security-opt=no-new-privileges \
-      --hostname "harness-$VARIANT" \
-      -v "$VERIFY_DIR:/workspace" -w /workspace \
-      -v "harness-cache-$VARIANT:/cache" \
-      -e "SOURCE_DATE_EPOCH=$epoch" -e "HARNESS_COMMIT=$commit" \
-      "$@" </dev/null; then
-    status=0
+  # shellcheck disable=SC2046 # common_opts is word-split on purpose
+  if docker run $(common_opts) -v "$dir:/workspace" -w /workspace \
+      -e "SOURCE_DATE_EPOCH=$(git -C "$ROOT" log -1 --format=%ct "$commit")" \
+      "$REF" harness-verify </dev/null; then
+    echo "harnessw: verify passed ($commit)" >&2
   else
     status=$?
+    echo "harnessw: verify FAILED ($commit)" >&2
+    exit "$status"
   fi
-  if [ "$status" -eq 0 ]; then
-    printf 'harnessw: verify PASSED: commit %s, %s\n' "$short" "$REF" >&2
-  else
-    printf 'harnessw: verify FAILED (exit %s): commit %s, %s\n' "$status" "$short" "$REF" >&2
-  fi
-  return "$status"
 }
 
-image_label() {
-  docker image inspect --format "{{index .Config.Labels \"$1\"}}" "$REF" 2>/dev/null || true
-}
-
-show_version() {
-  load_props
-  claude_version="(image not pulled yet)"
-  if command -v docker >/dev/null 2>&1 && docker image inspect "$REF" >/dev/null 2>&1; then
-    claude_version="$(image_label dev.harness.claude-code-version)"
-  fi
-  printf 'variant:     %s\n' "$VARIANT"
-  printf 'version:     %s\n' "$VERSION"
-  printf 'claude code: %s\n' "$claude_version"
-  printf 'image:       %s\n' "$REF"
-}
-
-# --- doctor -------------------------------------------------------------------
-FAILURES=0
-ok()   { printf '  [ok]   %s\n' "$*"; }
-warn() { printf '  [warn] %s\n' "$*"; }
-fail() { printf '  [FAIL] %s\n' "$*"; FAILURES=$((FAILURES + 1)); }
-
-# --- provenance ---------------------------------------------------------------
+# doctor: start the sandbox without Claude. The entrypoint sets up and checks
+# the firewall (with this repository's allowlist) and fails if anything is wrong.
 doctor() {
-  echo "harnessw doctor ($ROOT)"
-
-  if ( load_props ) >/dev/null 2>&1; then
-    load_props
-    ok "wrapper.properties: $VARIANT $VERSION"
-  else
-    fail "wrapper.properties missing or invalid ($PROPS); re-run the installer"
-    return 1
-  fi
-
-  if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
-    case "$ANTHROPIC_API_KEY" in
-      sk-ant-*) ok "ANTHROPIC_API_KEY is set" ;;
-      *) warn "ANTHROPIC_API_KEY is set but doesn't look like an Anthropic key (sk-ant-...)" ;;
-    esac
-  else
-    fail "ANTHROPIC_API_KEY is not set"
-  fi
-
-  if ! command -v docker >/dev/null 2>&1; then
-    fail "docker is not installed (install Docker Desktop)"
-    return 1
-  fi
-  if ! server="$(docker version --format '{{.Server.Os}}/{{.Server.Arch}} {{.Server.Version}}' 2>/dev/null)"; then
-    fail "cannot reach the docker daemon; is Docker Desktop running?"
-    return 1
-  fi
-  ok "docker daemon: $server"
-
-  if ! docker image inspect "$REF" >/dev/null 2>&1; then
-    if docker pull -q "$REF" >/dev/null 2>&1; then
-      ok "pulled pinned image"
-    else
-      fail "cannot pull $REF"
-      return 1
-    fi
-  fi
-  if docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$REF" \
-      | grep -qx "$IMAGE/$VARIANT@$DIGEST"; then
-    ok "image matches pinned digest $(printf %s "$DIGEST" | cut -c1-19)..."
-  else
-    fail "local image does not match pinned digest $DIGEST"
-  fi
-  label="$(image_label dev.harness.variant)"
-  if [ "$label" = "$VARIANT" ]; then
-    ok "image variant: $label (claude code $(image_label dev.harness.claude-code-version))"
-  else
-    fail "image variant '$label' does not match pinned variant '$VARIANT'"
-  fi
-
-
-  # Resource limits, applied to the start-up check below as to real runs.
-  set --
-  if load_limits; then
-    ok "resource limits: $(limits_summary)"
-    if [ -n "$CPUS" ]; then set -- --cpus "$CPUS"; fi
-    if [ -n "$MEMORY" ]; then set -- "$@" --memory "$MEMORY" --memory-swap "$MEMORY"; fi
-  else
-    fail "resource limits: $LIMITS_ERR"
-  fi
-
-  # Start the sandbox without running Claude: the entrypoint applies and
-  # verifies the firewall (including this repo's allowlist) and exits non-zero
-  # if anything is wrong.
-  if out="$(docker run --rm --cap-add=NET_ADMIN --cap-add=NET_RAW \
-        --security-opt=no-new-privileges "$@" -v "$ROOT:/workspace:ro" "$REF" true 2>&1)"; then
-    ok "sandbox starts, firewall $(printf '%s\n' "$out" | grep '^firewall: enabled' | sed 's/^firewall: //')"
-  else
-    fail "sandbox failed to start:"
-    printf '%s\n' "$out" | sed 's/^/           /'
-  fi
-  printf '%s\n' "$out" | grep 'WARNING' | sed 's/^/  [warn] /' || true
-
-  if [ "$FAILURES" -eq 0 ]; then
-    echo "All checks passed."
-  else
-    echo "$FAILURES check(s) failed."
-    return 1
-  fi
+  [ -n "${ANTHROPIC_API_KEY:-}" ] || die "ANTHROPIC_API_KEY is not set"
+  # shellcheck disable=SC2046 # common_opts is word-split on purpose
+  docker run $(common_opts) -v "$ROOT:/workspace:ro" "$REF" true || die "the sandbox failed to start"
+  echo "harnessw: ok: $VARIANT $VERSION ($REF)"
 }
 
-# Pin a version (newer or older) by re-running the installer for it.
+# pin [VERSION] [--variant NAME]: re-run the installer for another version or
+# variant. It may be older than the current one.
 pin() {
-  version=""
+  version=latest
   variant="$VARIANT"
   while [ $# -gt 0 ]; do
     case "$1" in
       --variant) [ $# -ge 2 ] || die "--variant needs a value"; variant="$2"; shift 2 ;;
       -*) die "unknown pin option: $1" ;;
-      *) [ -z "$version" ] || die "pin takes one version"; version="$1"; shift ;;
+      *) version="$1"; shift ;;
     esac
   done
-  version="${version:-latest}"
-  command -v curl >/dev/null 2>&1 || die "curl is required"
   cd "$ROOT"
-  curl -fsSL "$INSTALL_URL" \
-    | HARNESS_IMAGE="$IMAGE" sh -s -- --variant "$variant" --version "$version"
+  curl -fsSL "$INSTALL_URL" | sh -s -- --image "$IMAGE" --variant "$variant" --version "$version"
 }
 
-cmd="${1:-}"
-case "$cmd" in
-  help|-h|--help)
-    usage ;;
-  version|--version)
-    show_version ;;
-  doctor)
-    doctor ;;
-  pin)
-    shift; load_props; pin "$@" ;;
-  verify)
-    shift; load_props; ensure_image; verify "$@" ;;
-  --)
-    shift; load_props; ensure_image; run_container harness-claude "$@" ;;
-  *)
-    load_props; ensure_image; run_container harness-claude "$@" ;;
+case "${1:-}" in
+  help|-h|--help) usage ;;
+  version) load_props; echo "$VARIANT $VERSION ($REF)" ;;
+  pin) shift; load_props; pin "$@" ;;
+  doctor) load_props; ensure_image; doctor ;;
+  verify) load_props; ensure_image; verify ;;
+  --) shift; load_props; ensure_image; run harness-claude "$@" ;;
+  *) load_props; ensure_image; run harness-claude "$@" ;;
 esac

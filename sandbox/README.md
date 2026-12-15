@@ -43,7 +43,7 @@ The container starts as root, then:
 
 All outbound HTTP(S) goes through a domain-filtering proxy ([tinyproxy](https://tinyproxy.github.io/)) on `127.0.0.1:3128`, running as the unprivileged user `harness-proxy`. HTTPS is filtered on the `CONNECT` hostname, without TLS interception. Domains are matched on every request, so CDN IP changes don't matter.
 
-iptables enforces it: only `harness-proxy` may use DNS or open outbound connections (TCP 80/443, IPv4 and IPv6). Everything else, including the agent, can only use loopback, so it can reach the internet only through the proxy. The agent can't stop, signal or reconfigure the proxy (different uid, root-owned config). The container needs `--cap-add=NET_ADMIN --cap-add=NET_RAW`, which `harnessw` passes.
+iptables enforces it: only `harness-proxy` may use DNS or open outbound connections (TCP 80/443, IPv4; IPv6 is loopback only). Everything else, including the agent, can only use loopback, so it can reach the internet only through the proxy. The agent can't stop, signal or reconfigure the proxy (different uid, root-owned config). The container needs `--cap-add=NET_ADMIN --cap-add=NET_RAW`, which `harnessw` passes.
 
 Allowed domains come from:
 
@@ -55,7 +55,7 @@ An entry is an exact domain (`repo.maven.apache.org`) or a wildcard (`*.github.c
 
 Clients find the proxy through `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY` (curl, git, Claude Code). The Java variant also sets `JAVA_TOOL_OPTIONS` (JVM proxy properties, used by Gradle and wrappers) and `MAVEN_ARGS=--global-settings /etc/harness/maven/settings.xml`, since Maven ignores both. `./mvnw` needs Maven 3.9+ to pick up `MAVEN_ARGS`.
 
-At startup the entrypoint checks, as the agent, that `api.anthropic.com` is reachable through the proxy, and that `example.com` is blocked through the proxy and directly, and that an allowed host's IP can't be reached directly.
+At startup the entrypoint checks, as the agent, that `api.anthropic.com` is reachable through the proxy and that `example.com` is blocked, both through the proxy and directly.
 
 ### Request log
 
@@ -76,7 +76,7 @@ docker exec "$(docker ps -q --filter label=dev.harness.variant | head -n 1)" \
 
 Create `variants/<name>/` with:
 
-- a `Dockerfile` that starts `ARG BASE_IMAGE` / `FROM ${BASE_IMAGE}`, installs pinned tools, symlinks cache directories into `/cache`, and sets `HARNESS_VARIANT=<name>` and `LABEL dev.harness.variant=<name>`
+- a `Dockerfile` that starts `ARG BASE_IMAGE` / `FROM ${BASE_IMAGE}`, installs pinned tools, points their caches at `/cache`, and sets `HARNESS_VARIANT=<name>` and `LABEL dev.harness.variant=<name>`
 - `allowed-domains.txt`, copied to `/etc/harness/allowed-domains.d/`
 - proxy settings for any tool that ignores `HTTP(S)_PROXY`
 - optionally, `verify.sh`, the variant's default checks for `./harnessw verify`, copied to `/usr/local/lib/harness/verify-variant`

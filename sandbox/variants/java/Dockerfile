@@ -44,18 +44,16 @@ RUN set -eu; \
     java -version; mvn -v; gradle --version; \
     rm -rf /root/.m2 /root/.gradle
 
-# Persist dependency caches in the /cache volume.
-RUN ln -s /cache/m2 /home/agent/.m2 \
- && ln -s /cache/gradle /home/agent/.gradle \
- && chown -h agent:agent /home/agent/.m2 /home/agent/.gradle
-
 COPY sandbox/variants/java/allowed-domains.txt /etc/harness/allowed-domains.d/50-java.txt
 COPY config/variants/java.md                   /etc/harness/claude.d/50-java.md
 COPY sandbox/variants/java/verify.sh           /usr/local/lib/harness/verify-variant
 COPY sandbox/variants/java/maven-settings.xml  /etc/harness/maven/settings.xml
 
+# Dependency caches (and ./mvnw, ./gradlew downloads) go in the /cache volume.
 ENV HARNESS_VERSION=${HARNESS_VERSION} \
-    HARNESS_VARIANT=java
+    HARNESS_VARIANT=java \
+    MAVEN_USER_HOME=/cache/m2 \
+    GRADLE_USER_HOME=/cache/gradle
 
 # The JVM ignores HTTP(S)_PROXY, so point every JVM (Gradle, wrappers, tests)
 # at the sandbox's egress proxy; java prints a "Picked up JAVA_TOOL_OPTIONS"
