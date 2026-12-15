@@ -51,6 +51,7 @@ COPY sandbox/base/entrypoint.sh                  /usr/local/bin/harness-entrypoi
 # The wrapper ships inside the image so installs/upgrades copy the exact
 # wrapper that matches (and is verified by) the pinned digest.
 COPY wrapper/harnessw                           /opt/harness/wrapper/harnessw
+COPY wrapper/github/harness-issue.yml           /opt/harness/wrapper/github/harness-issue.yml
 
 ENV HARNESS_VERSION=${HARNESS_VERSION} \
     HARNESS_VARIANT=base \

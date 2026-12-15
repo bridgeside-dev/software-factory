@@ -18,10 +18,13 @@ export ANTHROPIC_API_KEY=sk-ant-...
 ./harnessw                    # interactive Claude session in the sandbox
 ./harnessw -p "fix the tests" # headless
 ./harnessw shell              # bash in the sandbox
+./harnessw task --pr "..."    # headless: new branch, commit, push, open a PR (host-side)
 ./harnessw doctor             # check the setup is healthy
 ./harnessw version            # show the pinned sandbox and Claude Code versions
 ./harnessw upgrade            # pin the latest published version
 ```
+
+Add `--with-github-workflow` to the installer (`... | sh -s -- --with-github-workflow`) to also install a GitHub Actions workflow. When an issue is labelled `harness`, the workflow runs Claude on it and opens a PR. Git credentials never enter the sandbox: the commit, the push and the PR are made on the host or runner. See [wrapper/](wrapper/README.md#headless-tasks-issue--pr).
 
 ## Repository layout
 
@@ -29,7 +32,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 |-------------|----------|
 | `sandbox/`  | Container images: the base image, variants, firewall and entrypoint |
 | `config/`   | The Claude Code configuration bundled into the images |
-| `wrapper/`  | `harnessw`, the script installed into target repositories |
+| `wrapper/`  | `harnessw`, the script installed into target repositories, and the issue -> PR workflow template |
 | `installer/`| `install.sh`, the `curl \| sh` installer |
 | `.github/`  | CI (lint, build, smoke-test) and the image publishing pipeline |
 
