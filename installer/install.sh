@@ -182,6 +182,15 @@ main() {
   head -n 1 "$tmp" | grep -q '^#!/bin/sh' || { rm -f "$tmp"; die "extracted harnessw looks wrong"; }
 
   mkdir -p "$root/.harness"
+  # Keep the repository's resource limits; otherwise write commented-out examples.
+  cpus_line="# cpus=4"
+  memory_line="# memory=8g"
+  if [ -f "$root/.harness/wrapper.properties" ]; then
+    cpus="$(sed -n 's/^cpus=//p' "$root/.harness/wrapper.properties" | tail -n 1 | tr -d '[:space:]')"
+    memory="$(sed -n 's/^memory=//p' "$root/.harness/wrapper.properties" | tail -n 1 | tr -d '[:space:]')"
+    [ -z "$cpus" ] || cpus_line="cpus=$cpus"
+    [ -z "$memory" ] || memory_line="memory=$memory"
+  fi
   cat > "$root/.harness/wrapper.properties" <<EOF
 # Pins the software-factory sandbox used by ./harnessw.
 # Change with: ./harnessw pin [VERSION] [--variant NAME]
@@ -189,6 +198,10 @@ image=$image
 variant=$variant
 version=$resolved_version
 digest=$digest
+# Sandbox resource limits (docker --cpus / --memory); unset means no limit.
+# HARNESS_CPUS / HARNESS_MEMORY override them.
+$cpus_line
+$memory_line
 EOF
   if [ ! -f "$root/.harness/allowed-domains.txt" ]; then
     cat > "$root/.harness/allowed-domains.txt" <<'EOF'

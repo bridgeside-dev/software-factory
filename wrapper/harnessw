@@ -27,6 +27,11 @@ Environment:
   ANTHROPIC_API_KEY               Required. Passed into the sandbox.
   HARNESS_REQUIRE_SIGNATURE=1     Fail pin/doctor if the image's provenance
                                   cannot be verified (needs cosign or a logged-in gh)
+  HARNESS_CPUS=N                  Limit the sandbox to N CPUs (e.g. 4, 2.5);
+                                  overrides cpus= in .harness/wrapper.properties
+  HARNESS_MEMORY=SIZE             Limit the sandbox's memory, swap included
+                                  (e.g. 8g, 512m); overrides memory= in
+                                  .harness/wrapper.properties
 EOF
 }
 
@@ -50,6 +55,34 @@ load_props() {
   REF="$IMAGE/$VARIANT@$DIGEST"
 }
 
+# Resource limits for the sandbox: HARNESS_CPUS / HARNESS_MEMORY, else cpus= /
+# memory= in wrapper.properties; empty means no limit. Sets CPUS and MEMORY;
+# returns 1 with LIMITS_ERR set if a value is invalid.
+load_limits() {
+  CPUS="${HARNESS_CPUS:-$(prop cpus)}"
+  MEMORY="${HARNESS_MEMORY:-$(prop memory)}"
+  LIMITS_ERR=""
+  if [ -n "$CPUS" ] && { ! printf '%s' "$CPUS" | grep -Eq '^([0-9]+(\.[0-9]+)?|\.[0-9]+)$' \
+      || ! printf '%s' "$CPUS" | grep -q '[1-9]'; }; then
+    LIMITS_ERR="invalid cpus '$CPUS': use a positive number of CPUs, e.g. 4 or 2.5 (HARNESS_CPUS or cpus= in $PROPS)"
+    return 1
+  fi
+  if [ -n "$MEMORY" ] && { ! printf '%s' "$MEMORY" | grep -Eq '^[0-9]+[bkmgBKMG]?$' \
+      || ! printf '%s' "$MEMORY" | grep -q '[1-9]'; }; then
+    LIMITS_ERR="invalid memory '$MEMORY': use a positive size with an optional b, k, m or g unit, e.g. 8g or 512m (HARNESS_MEMORY or memory= in $PROPS)"
+    return 1
+  fi
+}
+
+# limits_summary: the effective limits, for messages.
+limits_summary() {
+  if [ -z "$CPUS" ] && [ -z "$MEMORY" ]; then
+    printf 'no limits\n'
+  else
+    printf 'cpus=%s memory=%s\n' "${CPUS:-unlimited}" "${MEMORY:-unlimited}"
+  fi
+}
+
 require_docker() {
   command -v docker >/dev/null 2>&1 || die "docker is not installed"
   docker info >/dev/null 2>&1 || die "cannot reach the docker daemon; is Docker Desktop running?"
@@ -71,9 +104,19 @@ ensure_image() {
 
 run_container() {
   [ -n "${ANTHROPIC_API_KEY:-}" ] || die "ANTHROPIC_API_KEY is not set"
+  load_limits || die "$LIMITS_ERR"
 
   # Build docker options by prepending to "$@" (the command for the container).
   set -- "$REF" "$@"
+
+  # CPU and memory limits. Swap is capped at the same value so the memory
+  # limit cannot be bypassed by swapping.
+  if [ -n "$CPUS" ]; then
+    set -- --cpus "$CPUS" "$@"
+  fi
+  if [ -n "$MEMORY" ]; then
+    set -- --memory "$MEMORY" --memory-swap "$MEMORY" "$@"
+  fi
 
   # On Linux, files written to the bind mount should belong to the host user.
   if [ "$(uname -s)" = Linux ]; then
@@ -265,11 +308,21 @@ doctor() {
 
   doctor_signature
 
+  # Resource limits, applied to the start-up check below as to real runs.
+  set --
+  if load_limits; then
+    ok "resource limits: $(limits_summary)"
+    if [ -n "$CPUS" ]; then set -- --cpus "$CPUS"; fi
+    if [ -n "$MEMORY" ]; then set -- "$@" --memory "$MEMORY" --memory-swap "$MEMORY"; fi
+  else
+    fail "resource limits: $LIMITS_ERR"
+  fi
+
   # Start the sandbox without running Claude: the entrypoint applies and
   # verifies the firewall (including this repo's allowlist) and exits non-zero
   # if anything is wrong.
   if out="$(docker run --rm --cap-add=NET_ADMIN --cap-add=NET_RAW \
-        --security-opt=no-new-privileges -v "$ROOT:/workspace:ro" "$REF" true 2>&1)"; then
+        --security-opt=no-new-privileges "$@" -v "$ROOT:/workspace:ro" "$REF" true 2>&1)"; then
     ok "sandbox starts, firewall $(printf '%s\n' "$out" | grep '^firewall: enabled' | sed 's/^firewall: //')"
   else
     fail "sandbox failed to start:"
