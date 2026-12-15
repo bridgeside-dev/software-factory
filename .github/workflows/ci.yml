@@ -6,9 +6,6 @@ name: CI
 
 on:
   pull_request:
-  # Lets update-pins.yml run CI on its PR branch (PRs opened with GITHUB_TOKEN
-  # do not trigger pull_request workflows).
-  workflow_dispatch:
   push:
     branches: [main]
 
@@ -24,7 +21,6 @@ jobs:
         run: |
           shellcheck \
             installer/install.sh \
-            .github/scripts/update-pins.sh \
             wrapper/harnessw \
             wrapper/test.sh \
             sandbox/test.sh \

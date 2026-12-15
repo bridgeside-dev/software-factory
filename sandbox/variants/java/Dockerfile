@@ -7,7 +7,7 @@
 #     --build-arg BASE_IMAGE=software-factory/base:dev -t software-factory/java:dev .
 
 ARG BASE_IMAGE=software-factory/base:dev
-# Pinned by digest; .github/scripts/update-pins.sh refreshes the pins weekly.
+# Pinned by digest.
 ARG JDK_IMAGE=eclipse-temurin:21-jdk@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d
 
 FROM ${JDK_IMAGE} AS jdk

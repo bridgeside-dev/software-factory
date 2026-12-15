@@ -1,8 +1,0 @@
-# Keeps the SHA-pinned GitHub Actions current. Image digests, Claude Code,
-# Maven and Gradle are updated by .github/workflows/update-pins.yml.
-version: 2
-updates:
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly

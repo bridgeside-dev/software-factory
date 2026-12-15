@@ -25,7 +25,7 @@ sandbox/
 ## Base image
 
 - Debian (trixie-slim, pinned by digest), git, curl, jq, ripgrep and Claude Code. The Claude Code binary is pinned by `CLAUDE_CODE_VERSION` and checked against the sha256 in Anthropic's release manifest.
-- Base images (`OS_IMAGE`, `JDK_IMAGE`) are pinned as `tag@sha256:digest`; Maven and Gradle by version and checksum. [`.github/scripts/update-pins.sh`](../.github/scripts/update-pins.sh) refreshes all of these, and a weekly workflow opens a PR with the result.
+- Base images (`OS_IMAGE`, `JDK_IMAGE`) are pinned as `tag@sha256:digest`; Maven and Gradle by version and checksum.
 - The Claude configuration from [`config/`](../config) and the wrapper from [`wrapper/`](../wrapper) are copied in.
 - Runs as the non-root user `agent`, with no sudo.
 
