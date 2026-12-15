@@ -1,0 +1,85 @@
+# Issue -> pull request with the software-factory sandbox.
+#
+# Adding the `harness` label to an issue runs `./harnessw task` with the issue
+# as the prompt. Claude edits a new branch inside the sandbox, which has no git
+# credentials. This runner then commits, pushes the branch (never the default
+# branch) and opens a pull request that closes the issue.
+#
+# Setup:
+# - Add an ANTHROPIC_API_KEY repository secret.
+# - Settings > Actions > General: allow GitHub Actions to create pull requests.
+# - Create a `harness` label. Only people with triage access or above can add
+#   labels, so only they can start a run. Read the issue first: its text is
+#   the prompt.
+#
+# Installed by the software-factory installer (--with-github-workflow).
+# Source: https://github.com/bridgeside-dev/software-factory
+name: Harness issue to PR
+
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+concurrency:
+  group: harness-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  task:
+    if: github.event.label.name == 'harness'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+    steps:
+      # No credentials are left in .git/config; the push below authenticates
+      # through gh's credential helper in the runner's global git config.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run Claude on the issue and open a pull request
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Issue content is untrusted: it is only ever read from the
+          # environment, never expanded into the script.
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+          BRANCH: harness/issue-${{ github.event.issue.number }}-${{ github.run_id }}
+        run: |
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          gh auth setup-git
+
+          printf 'Resolve GitHub issue #%s: %s\n%s\n\n%s\n' \
+            "$ISSUE_NUMBER" "$ISSUE_TITLE" "$ISSUE_URL" "$ISSUE_BODY" > "$RUNNER_TEMP/prompt.md"
+          printf 'Closes #%s\n\nWritten by Claude in the software-factory sandbox from the issue text. Review it like any outside contribution.\n' \
+            "$ISSUE_NUMBER" > "$RUNNER_TEMP/pr-body.md"
+
+          ./harnessw task --pr \
+            --branch "$BRANCH" \
+            --message "$ISSUE_TITLE (#$ISSUE_NUMBER)" \
+            --prompt-file "$RUNNER_TEMP/prompt.md" \
+            --pr-body-file "$RUNNER_TEMP/pr-body.md"
+
+      - name: Report failure on the issue
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" \
+            --body "The harness run did not open a pull request (Claude failed or made no changes). Log: $RUN_URL"
+
+      # Removing the label lets someone re-run by adding it again.
+      - name: Remove the trigger label
+        if: always()
+        run: gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label harness

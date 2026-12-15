@@ -17,6 +17,8 @@ curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/mai
 | `--image PREFIX` | `HARNESS_IMAGE` | `ghcr.io/bridgeside-dev/software-factory` |
 | | `HARNESS_REQUIRE_SIGNATURE` | unset. Set to `1` to fail when provenance can't be verified. |
 | | `HARNESS_SIGNER_REPO` | `owner/repo` from a `ghcr.io/owner/repo` prefix. The repository whose `publish-sandbox.yml` must have built the image. |
+| | `HARNESS_VERIFIER` | Automatic: `gh` if logged in, else `cosign`. Set to `gh` or `cosign` to force one. |
+| `--with-github-workflow` | `HARNESS_GITHUB_WORKFLOW=1` | off. Also installs `.github/workflows/harness-issue.yml`, which turns issues labelled `harness` into PRs. See [wrapper/](../wrapper/README.md#github-workflow). |
 
 ## What it does
 
@@ -24,8 +26,8 @@ curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/mai
 2. Resolves `<image>/<variant>:<version>` to its multi-arch digest.
 3. Verifies the digest's build provenance (see below).
 4. Pulls the image by digest and checks its variant label.
-5. Copies `harnessw` out of that image without running it.
-6. Writes `harnessw`, `.harness/wrapper.properties` and, if missing, `.harness/allowed-domains.txt` and a commented-out `.harness/check` (see [config](../config/README.md#quality-gate-harnesscheck)).
+5. Copies `harnessw` out of that image without running it, plus the workflow template if `--with-github-workflow` is set.
+6. Writes `harnessw`, `.harness/wrapper.properties` and, if missing, `.harness/allowed-domains.txt` and a commented-out `.harness/check` (see [config](../config/README.md#quality-gate-harnesscheck)). With the flag, it also writes `.github/workflows/harness-issue.yml`. `./harnessw upgrade` updates that file if it is already there.
 
 It only writes inside the target repository. All the logic is inside `main()`, so a partially downloaded script won't run. `./harnessw upgrade` uses this same script.
 

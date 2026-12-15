@@ -18,9 +18,12 @@ Commands:
   (default)                       Run Claude Code in the sandbox; args go to claude
   -- [claude args...]             Same, for claude args that clash with harnessw's
   shell [cmd...]                  Open a shell (or run a command) in the sandbox
+  task [options] PROMPT           Run Claude headless on a new branch, commit the
+                                  result on the host, optionally push and open a PR
+                                  (see ./harnessw task --help)
   version                         Show the pinned sandbox and Claude Code versions
   doctor                          Check that everything needed to run the sandbox works
-  upgrade [--version V] [--variant N]
+  upgrade [--version V] [--variant N] [--with-github-workflow]
                                   Pin a newer version (default: latest) or another variant
   help                            Show this help
 
@@ -95,11 +98,19 @@ run_container() {
     set -- -t "$@"
   fi
 
+  # harnessw task: hide the worktree's .git (it points at the host repository)
+  # behind a read-only file naming a throwaway git dir, whose only link to the
+  # host repository is its object store, mounted read-only.
+  if [ -n "${TASK_DIR:-}" ]; then
+    set -- -v "$TASK_DIR/dotgit:/workspace/.git:ro" -v "$TASK_DIR/git:/harness/git" \
+      -v "$TASK_OBJECTS:/harness/objects:ro" "$@"
+  fi
+
   exec docker run --rm -i \
     --cap-add=NET_ADMIN --cap-add=NET_RAW \
     --security-opt=no-new-privileges \
     --hostname "harness-$VARIANT" \
-    -v "$ROOT:/workspace" -w /workspace \
+    -v "${WORKSPACE:-$ROOT}:/workspace" -w /workspace \
     -v "harness-cache-$VARIANT:/cache" \
     -v "$SESSION_VOLUME:/home/agent/.claude" \
     -e ANTHROPIC_API_KEY -e TERM -e COLORTERM \
@@ -294,20 +305,262 @@ doctor() {
   fi
 }
 
+# --- task ---------------------------------------------------------------------
+# Headless "prompt -> branch". Claude works in a separate git worktree on a new
+# branch, so the user's checkout is untouched. The sandbox never sees the
+# repository's .git (or any git credentials): it gets the worktree files plus a
+# throwaway git dir whose objects come from the repository, read-only. The
+# commit, push and PR happen here on the host, with git hooks disabled because
+# the working tree content is the agent's.
+
+task_usage() {
+  cat <<'EOF'
+Usage: ./harnessw task [options] [--] PROMPT...
+       ./harnessw task [options] --prompt-file FILE   (FILE may be - for stdin)
+
+Runs `claude -p` in the sandbox on a new branch, in a temporary git worktree,
+then commits what it changed as one commit, on the host. The working tree must
+be clean. Commits Claude makes inside the sandbox are not kept; their changes are.
+
+Options:
+  -b, --branch NAME       Branch to create (default: harness/<slug>-<timestamp>)
+  --base REF              Start from REF (default: HEAD)
+  -f, --prompt-file FILE  Read the prompt from FILE
+  -m, --message SUBJECT   Commit subject and PR title (default: from the prompt)
+  --push                  Push the branch (refused for the default branch)
+  --pr                    Push, then open a pull request with `gh pr create`
+  --draft                 Open the pull request as a draft (implies --pr)
+  --pr-base BRANCH        PR target (default: --base, else the current branch,
+                          else the remote's default branch)
+  --pr-body-file FILE     Text to put at the top of the PR description
+  --remote NAME           Remote to push to (default: origin)
+  --keep-worktree         Keep the temporary worktree for inspection
+
+Exit status: 0 if a commit was made, 3 if Claude made no changes, otherwise a
+failure (Claude's own exit status if it failed; nothing is pushed then).
+EOF
+}
+
+# Git on the host, never running hooks: the content they would see is the agent's.
+hgit() { git -c core.hooksPath=/dev/null "$@"; }
+
+slugify() {
+  printf '%s\n' "$1" | head -n 1 | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '-' \
+    | tr -s '-' | cut -c1-40 | sed 's/^-*//; s/-*$//'
+}
+
+default_branch() {
+  b="$(git -C "$ROOT" symbolic-ref --quiet --short "refs/remotes/$1/HEAD" 2>/dev/null || true)"
+  b="${b#"$1"/}"
+  if [ -z "$b" ] && command -v gh >/dev/null 2>&1; then
+    b="$(cd "$ROOT" && gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null || true)"
+  fi
+  printf '%s' "$b"
+}
+
+# Refuse to push $1 if it is the remote's default branch (or main/master).
+check_push_branch() {
+  default="$(default_branch "$remote")"
+  [ -n "$default" ] || die "cannot tell the default branch of '$remote'; run: git remote set-head $remote --auto"
+  case "$1" in
+    "$default"|main|master) die "refusing to push to '$1': it is (or may be) the default branch" ;;
+  esac
+}
+
+task_cleanup() {
+  [ -n "${TASK_DIR:-}" ] || return 0
+  if [ "$keep" = 1 ]; then
+    printf 'harnessw: worktree kept at %s (remove with: git worktree remove --force %s)\n' "$wt" "$wt" >&2
+  else
+    rm -rf "$TASK_DIR"
+    git -C "$ROOT" worktree prune
+    # A branch with nothing on it is not worth keeping.
+    if [ "$(git -C "$ROOT" rev-parse --verify --quiet "refs/heads/$branch" || true)" = "$base_commit" ]; then
+      git -C "$ROOT" branch -q -D "$branch"
+    fi
+  fi
+  TASK_DIR=
+}
+
+task() {
+  branch='' base='' prompt_file='' subject='' pr_base='' pr_body_file=''
+  push=0 pr=0 draft=0 keep=0 remote=origin
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -b|--branch|--base|-f|--prompt-file|-m|--message|--pr-base|--pr-body-file|--remote)
+        [ $# -ge 2 ] || die "$1 needs a value" ;;
+    esac
+    case "$1" in
+      -b|--branch)       branch="$2"; shift 2 ;;
+      --base)            base="$2"; shift 2 ;;
+      -f|--prompt-file)  prompt_file="$2"; shift 2 ;;
+      -m|--message)      subject="$2"; shift 2 ;;
+      --pr-base)         pr_base="$2"; shift 2 ;;
+      --pr-body-file)    pr_body_file="$2"; shift 2 ;;
+      --remote)          remote="$2"; shift 2 ;;
+      --push)            push=1; shift ;;
+      --pr)              pr=1; push=1; shift ;;
+      --draft)           draft=1; pr=1; push=1; shift ;;
+      --keep-worktree)   keep=1; shift ;;
+      -h|--help)         task_usage; return 0 ;;
+      --)                shift; break ;;
+      -*)                die "unknown task option: $1 (see ./harnessw task --help)" ;;
+      *)                 break ;;
+    esac
+  done
+  if [ -n "$prompt_file" ]; then
+    [ $# -eq 0 ] || die "give the prompt as arguments or with --prompt-file, not both"
+    if [ "$prompt_file" = - ]; then
+      prompt="$(cat)"
+    else
+      [ -f "$prompt_file" ] || die "no such prompt file: $prompt_file"
+      prompt="$(cat "$prompt_file")"
+    fi
+  else
+    prompt="$*"
+  fi
+  [ -n "$(printf '%s' "$prompt" | tr -d '[:space:]')" ] || die "the prompt is empty"
+  if [ -n "$pr_body_file" ]; then
+    [ -f "$pr_body_file" ] || die "no such file: $pr_body_file"
+  fi
+
+  # Check everything that can be checked before Claude runs.
+  load_props
+  [ -n "${ANTHROPIC_API_KEY:-}" ] || die "ANTHROPIC_API_KEY is not set"
+  [ -z "$(git -C "$ROOT" status --porcelain)" ] \
+    || die "the working tree is not clean; commit or stash your changes first"
+  base_commit="$(git -C "$ROOT" rev-parse --verify --quiet "${base:-HEAD}^{commit}")" \
+    || die "unknown base: ${base:-HEAD}"
+  [ -n "$subject" ] \
+    || subject="$(printf '%s\n' "$prompt" | sed -n '/[^[:space:]]/{s/^[[:space:]]*//;p;q;}' | cut -c1-72)"
+  if [ -z "$branch" ]; then
+    slug="$(slugify "$subject")"
+    branch="harness/${slug:-task}-$(date +%Y%m%d-%H%M%S)"
+  fi
+  git check-ref-format --branch "$branch" >/dev/null 2>&1 || die "invalid branch name: $branch"
+  if git -C "$ROOT" show-ref --verify --quiet "refs/heads/$branch"; then
+    die "branch $branch already exists"
+  fi
+  if [ "$push" = 1 ]; then
+    git -C "$ROOT" remote get-url "$remote" >/dev/null 2>&1 || die "no remote named '$remote'"
+    check_push_branch "$branch"
+  fi
+  if [ "$pr" = 1 ]; then
+    command -v gh >/dev/null 2>&1 || die "--pr needs the GitHub CLI (gh)"
+    if [ -z "$pr_base" ] && [ -n "$base" ]; then
+      pr_base="${base#refs/heads/}"; pr_base="${pr_base#refs/remotes/}"; pr_base="${pr_base#"$remote"/}"
+    fi
+    [ -n "$pr_base" ] || pr_base="$(git -C "$ROOT" symbolic-ref --quiet --short HEAD || true)"
+    [ -n "$pr_base" ] || pr_base="$(default_branch "$remote")"
+  fi
+  ensure_image
+
+  # The worktree on the new branch, and the sandbox's own git dir. The git dir
+  # borrows the repository's objects via alternates (read-only in the sandbox).
+  TASK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/harness-task.XXXXXX")"
+  TASK_DIR="$(cd "$TASK_DIR" && pwd -P)"
+  trap task_cleanup EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  wt="$TASK_DIR/worktree"
+  sg="$TASK_DIR/git"
+  common="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)"
+  TASK_OBJECTS="$common/objects"
+  git -C "$ROOT" worktree add -q -b "$branch" "$wt" "$base_commit"
+
+  git init -q --bare "$sg"
+  git --git-dir="$sg" config core.bare false
+  printf '%s\n' "$TASK_OBJECTS" > "$sg/objects/info/alternates"
+  if [ -f "$common/shallow" ]; then cp "$common/shallow" "$sg/shallow"; fi
+  git --git-dir="$sg" update-ref "refs/heads/$branch" "$base_commit"
+  git --git-dir="$sg" symbolic-ref HEAD "refs/heads/$branch"
+  git --git-dir="$sg" --work-tree="$wt" read-tree HEAD
+  printf '/harness/objects\n' > "$sg/objects/info/alternates"
+  printf 'gitdir: /harness/git\n' > "$TASK_DIR/dotgit"
+
+  cat > "$TASK_DIR/prompt" <<EOF
+You are running unattended in the software-factory sandbox, on a new branch
+($branch) of this repository. Do the task below by editing files under
+/workspace, and check your work (build, tests) where you can. No one can answer
+questions: make reasonable assumptions and state them at the end. Do not try to
+push or open pull requests; there are no credentials. When you finish, all
+changes in the working tree are committed for you. End with a short summary of
+what you changed and why; it becomes the pull request description.
+
+Task:
+
+$prompt
+EOF
+
+  printf 'harnessw: running Claude on branch %s (base %s)\n' \
+    "$branch" "$(git -C "$ROOT" rev-parse --short "$base_commit")" >&2
+  # POSIX sh has no pipefail: carry Claude's exit status out of the pipeline in a file.
+  { if (WORKSPACE="$wt" run_container claude -p < "$TASK_DIR/prompt"); then
+      echo 0 > "$TASK_DIR/status"
+    else
+      echo "$?" > "$TASK_DIR/status"
+    fi; } | tee "$TASK_DIR/output"
+  status="$(cat "$TASK_DIR/status")"
+  [ "$status" = 0 ] || printf 'harnessw: claude exited with status %s\n' "$status" >&2
+
+  # Commit on the host. The worktree's .git file was hidden from the sandbox
+  # behind a read-only mount, so it still points at this repository.
+  hgit -C "$wt" add -A
+  if hgit -C "$wt" diff --cached --quiet; then
+    echo "harnessw: Claude made no changes" >&2
+    [ "$status" != 0 ] || status=3
+  else
+    printf '%s\n\nMade by Claude Code with ./harnessw task in the software-factory sandbox.\n' \
+      "$subject" > "$TASK_DIR/message"
+    hgit -C "$wt" commit -q --no-verify -F "$TASK_DIR/message"
+  fi
+
+  echo
+  echo "=== harnessw task summary"
+  printf 'branch: %s\n' "$branch"
+  printf 'base:   %s\n' "$(git -C "$ROOT" log -1 --format='%h %s' "$base_commit")"
+  git --no-pager -C "$ROOT" log --format='commit: %h %s' "$base_commit..refs/heads/$branch"
+  git --no-pager -C "$ROOT" diff --stat "$base_commit" "refs/heads/$branch"
+  [ "$status" = 0 ] || exit "$status"
+
+  if [ "$push" = 1 ]; then
+    check_push_branch "$branch"
+    hgit -C "$ROOT" push --no-verify "$remote" "refs/heads/$branch:refs/heads/$branch"
+  fi
+  if [ "$pr" = 1 ]; then
+    {
+      if [ -n "$pr_body_file" ]; then cat "$pr_body_file"; echo; fi
+      echo "## Summary from Claude"
+      echo
+      head -c 50000 "$TASK_DIR/output"
+    } > "$TASK_DIR/body"
+    set -- --base "$pr_base" --head "$branch" --title "$subject" --body-file "$TASK_DIR/body"
+    if [ "$draft" = 1 ]; then set -- "$@" --draft; fi
+    (cd "$ROOT" && gh pr create "$@")
+  else
+    printf '\nReview with: git log -p %s..%s\n' "$(git -C "$ROOT" rev-parse --short "$base_commit")" "$branch"
+  fi
+}
+
 upgrade() {
   version=latest
+  workflow=0
   variant="$VARIANT"
   while [ $# -gt 0 ]; do
     case "$1" in
       --version) [ $# -ge 2 ] || die "--version needs a value"; version="$2"; shift 2 ;;
       --variant) [ $# -ge 2 ] || die "--variant needs a value"; variant="$2"; shift 2 ;;
+      --with-github-workflow) workflow=1; shift ;;
       *) die "unknown upgrade option: $1" ;;
     esac
   done
+  # Keep an installed issue -> PR workflow in step with the wrapper.
+  if [ -f "$ROOT/.github/workflows/harness-issue.yml" ]; then workflow=1; fi
   command -v curl >/dev/null 2>&1 || die "curl is required"
   cd "$ROOT"
   curl -fsSL "$INSTALL_URL" \
-    | HARNESS_IMAGE="$IMAGE" sh -s -- --variant "$variant" --version "$version"
+    | HARNESS_IMAGE="$IMAGE" HARNESS_GITHUB_WORKFLOW="$workflow" \
+      sh -s -- --variant "$variant" --version "$version"
 }
 
 cmd="${1:-}"
@@ -320,6 +573,8 @@ case "$cmd" in
     doctor ;;
   upgrade)
     shift; load_props; upgrade "$@" ;;
+  task)
+    shift; task "$@" ;;
   shell)
     shift; load_props; ensure_image
     if [ $# -eq 0 ]; then set -- bash; fi
