@@ -1,6 +1,7 @@
 # Pull request and main-branch checks: lint all shell scripts, then build and
-# smoke-test the sandbox images (amd64 only). Nothing is published here; releases
-# are published from vX.Y.Z tags by publish-sandbox.yml.
+# smoke-test the sandbox images (amd64 only) and test the installer and wrapper
+# end to end against them. Nothing is published here; releases are published
+# from vX.Y.Z tags by publish-sandbox.yml.
 name: CI
 
 on:
@@ -25,6 +26,7 @@ jobs:
             installer/install.sh \
             .github/scripts/update-pins.sh \
             wrapper/harnessw \
+            wrapper/test.sh \
             sandbox/test.sh \
             sandbox/base/entrypoint.sh \
             sandbox/base/firewall/init-firewall.sh \
@@ -36,3 +38,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Build and smoke-test all images
         run: sandbox/test.sh
+      # On this Linux host it also checks that files the sandbox writes are
+      # owned by the host user.
+      - name: End-to-end test of the installer and harnessw
+        run: wrapper/test.sh

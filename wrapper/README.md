@@ -53,3 +53,14 @@ The pinned digest's build provenance (a Sigstore-signed attestation from `publis
 - On Linux, your uid/gid so files written in the container are owned by you.
 
 This file is copied into the image at build time (`/opt/harness/wrapper/harnessw`). The installer extracts it from the pinned image, so the wrapper version always matches the sandbox version.
+
+## Testing
+
+`test.sh` tests the installer and `harnessw` end to end, using the images built by [`sandbox/test.sh`](../sandbox/README.md#local-testing). It pushes them to a throwaway local registry, installs the wrapper into a temporary git repository per variant, and checks `version`, `doctor`, a pinned launch, the firewall, the read-only git mounts, `pin` and, on Linux hosts, that files written in the sandbox are owned by the host user. CI runs it after `sandbox/test.sh`.
+
+```sh
+sandbox/test.sh && wrapper/test.sh
+TAG=mine wrapper/test.sh                     # test software-factory/*:mine (default: test)
+REGISTRY_PORT=5065 wrapper/test.sh           # registry port (default: 5064)
+REGISTRY_IMAGE=mirror.gcr.io/library/registry:2 wrapper/test.sh   # if Docker Hub rate-limits you
+```
