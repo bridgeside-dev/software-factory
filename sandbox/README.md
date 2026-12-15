@@ -91,3 +91,5 @@ TAG=mine sandbox/test.sh  # tag the images software-factory/*:mine (default: tes
 OS_IMAGE=mirror.gcr.io/library/debian:trixie-slim \
 JDK_IMAGE=mirror.gcr.io/library/eclipse-temurin:21.0.13.1_2-jdk sandbox/test.sh
 ```
+
+Then `wrapper/test.sh` (same `TAG`) tests the installer and `harnessw` end to end against these images; see [wrapper](../wrapper/README.md#testing).
