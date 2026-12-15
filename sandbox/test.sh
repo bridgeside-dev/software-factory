@@ -38,34 +38,37 @@ smoke_test() {
   mkdir "$ws/.harness"
   printf '# test\n*.github.com\n' > "$ws/.harness/allowed-domains.txt"
   run -v "$ws:/workspace:ro" "$image" bash -euc '
+    # set -e ignores negated commands ("! cmd"), so use refute for expected failures.
+    refute() { if "$@"; then echo "FAIL: succeeded: $*" >&2; exit 1; fi; }
     test "$(id -un)" = agent
     test "$HARNESS_VARIANT" = "'"$variant"'"
     claude --version
-    ! iptables -F OUTPUT 2>/dev/null            # agent cannot change the firewall
+    refute iptables -F OUTPUT 2>/dev/null            # agent cannot change the firewall
     grep -q "^CapEff:[[:space:]]*0*$" /proc/self/status
     test -f /etc/claude-code/CLAUDE.md
     c() { curl -sS --max-time 10 -o /dev/null "$@" 2>/dev/null; }
     # allowed through the proxy, blocked ones are refused and logged
     c https://api.anthropic.com
     c https://api.github.com                    # *.github.com
-    ! c https://github.com                      # wildcard excludes the apex
-    ! c https://example.com
-    ! c http://example.com
+    refute c https://github.com                      # wildcard excludes the apex
+    refute c https://example.com
+    # plain HTTP gets a 403 response from the proxy (curl treats any response as success)
+    test "$(curl -sS --max-time 10 -o /dev/null -w "%{http_code}" http://example.com)" = 403
     grep -q "refused on filtered domain \"example.com\"" /var/log/harness/proxy.log
     # no direct egress or DNS for the agent
-    ! c --noproxy "*" https://api.anthropic.com
-    ! c --noproxy "*" https://1.1.1.1
-    ! getent hosts example.com >/dev/null
+    refute c --noproxy "*" https://api.anthropic.com
+    refute c --noproxy "*" https://1.1.1.1
+    refute getent hosts example.com >/dev/null
     # claude reaches the API through the proxy (a bad key gets a 401, not a network error)
     out="$(ANTHROPIC_API_KEY=sk-ant-invalid timeout 60 claude -p hi 2>&1 || true)"
     printf "%s\n" "$out" | grep -qiE "invalid.*api.key|401|authentication" || { printf "%s\n" "$out"; exit 1; }
     # the agent cannot stop or reconfigure the proxy
     pid="$(pgrep -u harness-proxy tinyproxy)"
-    ! kill "$pid" 2>/dev/null
+    refute kill "$pid" 2>/dev/null
     test -d "/proc/$pid"
-    ! test -w /etc/harness/proxy/tinyproxy.conf
-    ! test -w /run/harness/proxy-filter
-    ! test -w /var/log/harness/proxy.log
+    refute test -w /etc/harness/proxy/tinyproxy.conf
+    refute test -w /run/harness/proxy-filter
+    refute test -w /var/log/harness/proxy.log
   '
   rm -rf "$ws"
   if [ -f "sandbox/variants/$variant/smoke-test.sh" ]; then
