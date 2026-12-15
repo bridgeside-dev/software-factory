@@ -23,6 +23,7 @@ jobs:
         run: |
           shellcheck \
             installer/install.sh \
+            .github/scripts/update-pins.sh \
             wrapper/harnessw \
             sandbox/test.sh \
             sandbox/base/entrypoint.sh \
