@@ -23,7 +23,7 @@ Commands:
                                   (see ./harnessw task --help)
   version                         Show the pinned sandbox and Claude Code versions
   doctor                          Check that everything needed to run the sandbox works
-  upgrade [--version V] [--variant N] [--with-github-workflow]
+  upgrade [--version V] [--variant N]
                                   Pin a newer version (default: latest) or another variant
   help                            Show this help
 
@@ -545,23 +545,18 @@ EOF
 
 upgrade() {
   version=latest
-  workflow=0
   variant="$VARIANT"
   while [ $# -gt 0 ]; do
     case "$1" in
       --version) [ $# -ge 2 ] || die "--version needs a value"; version="$2"; shift 2 ;;
       --variant) [ $# -ge 2 ] || die "--variant needs a value"; variant="$2"; shift 2 ;;
-      --with-github-workflow) workflow=1; shift ;;
       *) die "unknown upgrade option: $1" ;;
     esac
   done
-  # Keep an installed issue -> PR workflow in step with the wrapper.
-  if [ -f "$ROOT/.github/workflows/harness-issue.yml" ]; then workflow=1; fi
   command -v curl >/dev/null 2>&1 || die "curl is required"
   cd "$ROOT"
   curl -fsSL "$INSTALL_URL" \
-    | HARNESS_IMAGE="$IMAGE" HARNESS_GITHUB_WORKFLOW="$workflow" \
-      sh -s -- --variant "$variant" --version "$version"
+    | HARNESS_IMAGE="$IMAGE" sh -s -- --variant "$variant" --version "$version"
 }
 
 cmd="${1:-}"
