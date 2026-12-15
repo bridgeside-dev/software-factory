@@ -108,6 +108,14 @@ EOF
 # github.com
 EOF
   fi
+  if [ ! -e "$root/.harness/check" ]; then
+    cat > "$root/.harness/check" <<'EOF'
+# Quality gate. Claude can't finish a turn until this passes.
+# Run from the repository root with bash (or directly, if executable).
+# With only comments, no check runs. Example:
+# ./mvnw -q verify
+EOF
+  fi
   mv "$tmp" "$root/harnessw"
   chmod 0755 "$root/harnessw"
 
