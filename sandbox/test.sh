@@ -10,7 +10,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-TAG="test"
+TAG="${TAG:-test}"
 PREFIX=software-factory
 
 build_args=()
