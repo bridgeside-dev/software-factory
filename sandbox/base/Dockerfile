@@ -36,11 +36,14 @@ RUN set -eu; \
     /usr/local/bin/claude --version
 
 # Unprivileged user the agent runs as (no sudo). /cache holds package-manager
-# caches and is backed by a per-variant named volume (see harnessw).
+# caches and is backed by a per-variant named volume; /home/agent/.claude holds
+# Claude's state (sessions, .claude.json) and is backed by a per-repository
+# named volume (see harnessw).
 RUN useradd --create-home --uid 1000 --shell /bin/bash agent \
  && mkdir -p /workspace /cache /etc/claude-code \
              /etc/harness/allowed-domains.d /etc/harness/claude.d \
- && chown agent:agent /workspace /cache \
+ && mkdir -p /home/agent/.claude \
+ && chown agent:agent /workspace /cache /home/agent/.claude \
  && git config --system --add safe.directory '*'
 
 COPY sandbox/base/firewall/init-firewall.sh      /usr/local/lib/harness/init-firewall.sh
@@ -48,12 +51,14 @@ COPY sandbox/base/firewall/allowed-domains.txt   /etc/harness/allowed-domains.d/
 COPY config/managed-settings.json             /etc/claude-code/managed-settings.json
 COPY config/CLAUDE.md                           /etc/harness/claude.d/00-base.md
 COPY sandbox/base/entrypoint.sh                  /usr/local/bin/harness-entrypoint
+COPY sandbox/base/harness-claude.sh              /usr/local/bin/harness-claude
 # The wrapper ships inside the image so installs/upgrades copy the exact
 # wrapper that matches (and is verified by) the pinned digest.
 COPY wrapper/harnessw                           /opt/harness/wrapper/harnessw
 
 ENV HARNESS_VERSION=${HARNESS_VERSION} \
     HARNESS_VARIANT=base \
+    CLAUDE_CONFIG_DIR=/home/agent/.claude \
     DISABLE_AUTOUPDATER=1
 
 LABEL org.opencontainers.image.source="https://github.com/bridgeside-dev/software-factory" \
@@ -64,4 +69,4 @@ LABEL org.opencontainers.image.source="https://github.com/bridgeside-dev/softwar
 
 WORKDIR /workspace
 ENTRYPOINT ["/usr/local/bin/harness-entrypoint"]
-CMD ["claude"]
+CMD ["harness-claude"]

@@ -39,6 +39,7 @@ The image is always run as `image/variant@sha256:…`, never by tag. Docker chec
 
 - The repository root mounted at `/workspace`.
 - A named volume, `harness-cache-<variant>`, mounted at `/cache` for dependency caches.
+- A per-repository named volume, `harness-claude-<repo>-<hash>`, mounted at `/home/agent/.claude`. It holds Claude's sessions and history, so `./harnessw --resume <id>` and `./harnessw --continue` work across runs. When an interactive session ends, the resume command printed is the `harnessw` one. `./harnessw version` shows the volume name; delete it with `docker volume rm` to start fresh.
 - `NET_ADMIN` and `NET_RAW`, used only by the entrypoint to set up the firewall. The agent process has no capabilities.
 - `ANTHROPIC_API_KEY`, and your git name and email so commits are attributed to you.
 - On Linux, your uid/gid so files written in the container are owned by you.

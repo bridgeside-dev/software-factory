@@ -7,6 +7,7 @@ sandbox/
 ├── base/                     # language-agnostic image every variant builds on
 │   ├── Dockerfile
 │   ├── entrypoint.sh         # firewall → user setup → drop privileges → exec
+│   ├── harness-claude.sh     # runs claude; swaps its resume hint for ./harnessw --resume
 │   └── firewall/
 │       ├── init-firewall.sh  # default-deny egress, allowlist by domain
 │       └── allowed-domains.txt
@@ -31,7 +32,7 @@ The container starts as root, then:
 1. On Linux hosts, remaps `agent` to the host user's uid/gid.
 2. Prepares the `/cache` volume.
 3. Applies the firewall. If the firewall can't be applied or fails verification, the container exits.
-4. Writes `~/.claude.json` so first-run prompts are skipped.
+4. Merges settings into Claude's persisted `.claude.json` so first-run, trust and API-key prompts are skipped. Claude's state lives in `CLAUDE_CONFIG_DIR=/home/agent/.claude`, which is backed by a per-repository volume.
 5. Drops to `agent` with `setpriv`, keeping no capabilities and setting `no_new_privs`. The agent can't change the firewall afterwards.
 
 ## Firewall

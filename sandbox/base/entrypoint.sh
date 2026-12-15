@@ -40,19 +40,37 @@ done
 /usr/local/lib/harness/init-firewall.sh
 
 # 4. Claude configuration: managed CLAUDE.md is the base guidance plus any
-#    variant fragments. Pre-seed ~/.claude.json so the ephemeral container
-#    doesn't show first-run, trust or API-key prompts on every start.
+#    variant fragments.
 cat /etc/harness/claude.d/*.md > /etc/claude-code/CLAUDE.md
-api_key="${ANTHROPIC_API_KEY:-}"
-jq -n --arg key "${api_key: -20}" '{
-  hasCompletedOnboarding: true,
-  bypassPermissionsModeAccepted: true,
-  projects: { "/workspace": { hasTrustDialogAccepted: true } },
-  customApiKeyResponses: { approved: (if $key == "" then [] else [$key] end), rejected: [] }
-}' > "$AGENT_HOME/.claude.json"
-chown "$AGENT:$AGENT" "$AGENT_HOME/.claude.json"
 
-# 5. Drop privileges for good: no capabilities, empty bounding set, and
+# 5. Claude state. CLAUDE_CONFIG_DIR is a per-repository volume (sessions,
+#    history, .claude.json), so it survives container restarts. Merge the
+#    settings that skip first-run, trust and API-key prompts into whatever is
+#    already there rather than overwriting it.
+claude_dir="${CLAUDE_CONFIG_DIR:-$AGENT_HOME/.claude}"
+install -d -o "$AGENT" -g "$AGENT" "$claude_dir"
+if [ "$(stat -c %u "$claude_dir")" != "$(id -u "$AGENT")" ]; then
+  chown -R "$AGENT:$AGENT" "$claude_dir"
+fi
+claude_json="$claude_dir/.claude.json"
+if ! jq -e 'type == "object"' "$claude_json" >/dev/null 2>&1; then
+  echo '{}' > "$claude_json"
+fi
+api_key="${ANTHROPIC_API_KEY:-}"
+jq --arg key "${api_key: -20}" '
+  .hasCompletedOnboarding = true
+  | .bypassPermissionsModeAccepted = true
+  | .projects["/workspace"].hasTrustDialogAccepted = true
+  | if $key == "" then . else
+      .customApiKeyResponses.approved = ((.customApiKeyResponses.approved // []) + [$key] | unique)
+      | .customApiKeyResponses.rejected = ((.customApiKeyResponses.rejected // []) - [$key])
+    end
+' "$claude_json" > "$claude_json.tmp"
+mv "$claude_json.tmp" "$claude_json"
+chown "$AGENT:$AGENT" "$claude_json"
+chmod 600 "$claude_json"
+
+# 6. Drop privileges for good: no capabilities, empty bounding set, and
 #    no_new_privs, so the agent cannot touch the firewall or regain root.
 exec setpriv --reuid="$AGENT" --regid="$AGENT" --init-groups \
   --inh-caps=-all --bounding-set=-all --no-new-privs \

@@ -32,6 +32,10 @@ EOF
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 PROPS="$ROOT/.harness/wrapper.properties"
 
+# Named volume holding Claude's state (sessions, history) for this repository.
+repo_name="$(basename "$ROOT" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_.-' '-' | sed 's/-*$//')"
+SESSION_VOLUME="harness-claude-${repo_name:-repo}-$(printf '%s' "$ROOT" | cksum | cut -d ' ' -f 1)"
+
 prop() { sed -n "s/^$1=//p" "$PROPS" | tail -n 1 | tr -d '[:space:]'; }
 
 load_props() {
@@ -95,7 +99,9 @@ run_container() {
     --hostname "harness-$VARIANT" \
     -v "$ROOT:/workspace" -w /workspace \
     -v "harness-cache-$VARIANT:/cache" \
+    -v "$SESSION_VOLUME:/home/agent/.claude" \
     -e ANTHROPIC_API_KEY -e TERM -e COLORTERM \
+    -e "HARNESSW_CMD=$0" \
     "$@"
 }
 
@@ -113,6 +119,7 @@ show_version() {
   printf 'version:     %s\n' "$VERSION"
   printf 'claude code: %s\n' "$claude_version"
   printf 'image:       %s\n' "$REF"
+  printf 'sessions:    docker volume %s\n' "$SESSION_VOLUME"
 }
 
 # --- doctor -------------------------------------------------------------------
@@ -233,7 +240,7 @@ case "$cmd" in
     if [ $# -eq 0 ]; then set -- bash; fi
     run_container "$@" ;;
   --)
-    shift; load_props; ensure_image; run_container claude "$@" ;;
+    shift; load_props; ensure_image; run_container harness-claude "$@" ;;
   *)
-    load_props; ensure_image; run_container claude "$@" ;;
+    load_props; ensure_image; run_container harness-claude "$@" ;;
 esac
