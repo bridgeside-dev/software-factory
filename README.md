@@ -36,7 +36,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 Versions follow semver (`MAJOR.MINOR.PATCH`). Pushes to `main` and pull requests only build and test (`.github/workflows/ci.yml`); nothing is published.
 
 1. Tag a commit on `main` and push the tag: `git tag v1.2.0 && git push origin v1.2.0`. This triggers `.github/workflows/publish-sandbox.yml`, which rejects tags that aren't `vMAJOR.MINOR.PATCH` or that point to a commit not on `main`.
-2. The workflow builds `base` and then every variant for `linux/amd64` and `linux/arm64`, and pushes them to `ghcr.io/bridgeside-dev/software-factory/<variant>` tagged `1.2.0`, `sha-<commit>` and `latest`. Each image gets a keyless (Sigstore) SLSA build provenance attestation, pushed to the registry alongside it.
+2. The workflow builds `base` and then every variant (from that base's digest) for `linux/amd64` and `linux/arm64`, each platform natively on its own runner, then merges the two into one multi-arch image pushed to `ghcr.io/bridgeside-dev/software-factory/<variant>` tagged `1.2.0`, `sha-<commit>` and `latest`. Each multi-arch image digest gets a keyless (Sigstore) SLSA build provenance attestation, pushed to the registry alongside it.
 3. The installer and `./harnessw pin` verify that attestation before pinning a digest, using a logged-in `gh` or else `cosign`, and `./harnessw doctor` re-checks it. With neither available they warn instead, unless `HARNESS_REQUIRE_SIGNATURE=1`.
 4. Repositories stay on their pinned digest until someone runs `./harnessw pin` and commits the change.
 
