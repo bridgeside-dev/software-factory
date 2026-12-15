@@ -16,7 +16,7 @@ ARG TARGETARCH
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl git jq less procps ripgrep unzip \
-      iptables ipset iproute2 util-linux \
+      iptables iproute2 util-linux tinyproxy-bin \
  && rm -rf /var/lib/apt/lists/* \
  && command -v setpriv
 
@@ -43,7 +43,12 @@ RUN useradd --create-home --uid 1000 --shell /bin/bash agent \
  && chown agent:agent /workspace /cache \
  && git config --system --add safe.directory '*'
 
+# Unprivileged user the egress proxy runs as; the only uid allowed out.
+RUN useradd --system --no-create-home --shell /usr/sbin/nologin harness-proxy \
+ && mkdir -p /etc/harness/proxy /var/log/harness
+
 COPY sandbox/base/firewall/init-firewall.sh      /usr/local/lib/harness/init-firewall.sh
+COPY sandbox/base/firewall/tinyproxy.conf        /etc/harness/proxy/tinyproxy.conf
 COPY sandbox/base/firewall/allowed-domains.txt   /etc/harness/allowed-domains.d/00-base.txt
 COPY config/managed-settings.json             /etc/claude-code/managed-settings.json
 COPY config/CLAUDE.md                           /etc/harness/claude.d/00-base.md

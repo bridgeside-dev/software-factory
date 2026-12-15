@@ -50,9 +50,18 @@ RUN ln -s /cache/m2 /home/agent/.m2 \
 
 COPY sandbox/variants/java/allowed-domains.txt /etc/harness/allowed-domains.d/50-java.txt
 COPY config/variants/java.md                   /etc/harness/claude.d/50-java.md
+COPY sandbox/variants/java/maven-settings.xml  /etc/harness/maven/settings.xml
 
 ENV HARNESS_VERSION=${HARNESS_VERSION} \
     HARNESS_VARIANT=java
+
+# The JVM ignores HTTP(S)_PROXY, so point every JVM (Gradle, wrappers, tests)
+# at the sandbox's egress proxy; java prints a "Picked up JAVA_TOOL_OPTIONS"
+# line on stderr. Maven only reads proxies from settings, so mvn and ./mvnw
+# (Maven 3.9+ reads MAVEN_ARGS) get global settings that point at the proxy.
+# Set last so the build steps above are not affected.
+ENV JAVA_TOOL_OPTIONS="-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=3128 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=3128" \
+    MAVEN_ARGS="--global-settings /etc/harness/maven/settings.xml"
 
 LABEL org.opencontainers.image.version="${HARNESS_VERSION}" \
       dev.harness.variant="java"
