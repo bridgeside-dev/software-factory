@@ -39,6 +39,7 @@ The pinned digest's build provenance (a Sigstore-signed attestation from `publis
 ## What it passes to `docker run`
 
 - The repository root mounted at `/workspace`.
+- The repository's `.git/config` and `.git/hooks` (and those of any submodules under `.git/modules`) mounted read-only on top. Git hooks and config can run code on the host, so the agent can use git, including committing, but can't change either.
 - A named volume, `harness-cache-<variant>`, mounted at `/cache` for dependency caches.
 - A per-repository named volume, `harness-claude-<repo>-<hash>`, mounted at `/home/agent/.claude`. It holds Claude's sessions and history, so `./harnessw --resume <id>` and `./harnessw --continue` work across runs. When an interactive session ends, the resume command printed is the `harnessw` one. `./harnessw version` shows the volume name; delete it with `docker volume rm` to start fresh.
 - `NET_ADMIN` and `NET_RAW`, used only by the entrypoint to set up the firewall. The agent process has no capabilities.
