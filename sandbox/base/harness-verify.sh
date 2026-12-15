@@ -26,8 +26,8 @@ if [ -f "$repo_verify" ]; then
   exec bash "$repo_verify"
 fi
 if [ -x "$variant_verify" ]; then
-  echo "harness-verify: running the default checks of the ${HARNESS_VARIANT:-?} variant"
+  echo "harness-verify: running the default checks"
   exec "$variant_verify"
 fi
-echo "harness-verify: nothing to verify: the ${HARNESS_VARIANT:-?} variant has no default checks; add .harness/verify" >&2
+echo "harness-verify: nothing to verify: this variant has no default checks; add .harness/verify" >&2
 exit 2

@@ -13,7 +13,6 @@
       <protocol>https</protocol>
       <host>127.0.0.1</host>
       <port>3128</port>
-      <nonProxyHosts>localhost|127.0.0.1</nonProxyHosts>
     </proxy>
     <proxy>
       <id>harness-http</id>
@@ -21,7 +20,6 @@
       <protocol>http</protocol>
       <host>127.0.0.1</host>
       <port>3128</port>
-      <nonProxyHosts>localhost|127.0.0.1</nonProxyHosts>
     </proxy>
   </proxies>
 </settings>

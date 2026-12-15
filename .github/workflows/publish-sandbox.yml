@@ -75,7 +75,7 @@ jobs:
           docker push "$PREFIX/base:$TAG"
           for dir in sandbox/variants/*/; do
             variant="$(basename "$dir")"
-            docker build -f "sandbox/variants/$variant/Dockerfile" --build-arg "HARNESS_VERSION=$VERSION" \
+            docker build -f "sandbox/variants/$variant/Dockerfile" \
               --build-arg "BASE_IMAGE=$PREFIX/base:$TAG" -t "$PREFIX/$variant:$TAG" .
             docker push "$PREFIX/$variant:$TAG"
           done

@@ -35,7 +35,6 @@ smoke_test() {
     # set -e ignores negated commands ("! cmd"), so use refute for expected failures.
     refute() { if "$@"; then echo "FAIL: succeeded: $*" >&2; exit 1; fi; }
     test "$(id -un)" = agent
-    test "$HARNESS_VARIANT" = "'"$variant"'"
     claude --version
     refute iptables -F OUTPUT 2>/dev/null            # agent cannot change the firewall
     grep -q "^CapEff:[[:space:]]*0*$" /proc/self/status

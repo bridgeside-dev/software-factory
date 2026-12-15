@@ -14,7 +14,6 @@ FROM ${JDK_IMAGE} AS jdk
 
 FROM ${BASE_IMAGE}
 
-ARG HARNESS_VERSION=dev
 ARG MAVEN_VERSION=3.9.16
 ARG MAVEN_SHA512=831a8591fe20c8243b1dbe7d71e3244f31d1665b0804b2e825e38cbbe5ce0cafb8338851f90780735568773e0a6cd07bbec107cda0b896b008b861075358b6f6
 ARG GRADLE_VERSION=9.9.4
@@ -50,9 +49,7 @@ COPY sandbox/variants/java/verify.sh           /usr/local/lib/harness/verify-var
 COPY sandbox/variants/java/maven-settings.xml  /etc/harness/maven/settings.xml
 
 # Dependency caches (and ./mvnw, ./gradlew downloads) go in the /cache volume.
-ENV HARNESS_VERSION=${HARNESS_VERSION} \
-    HARNESS_VARIANT=java \
-    MAVEN_USER_HOME=/cache/m2 \
+ENV MAVEN_USER_HOME=/cache/m2 \
     GRADLE_USER_HOME=/cache/gradle
 
 # The JVM ignores HTTP(S)_PROXY, so point every JVM (Gradle, wrappers, tests)
@@ -62,6 +59,3 @@ ENV HARNESS_VERSION=${HARNESS_VERSION} \
 # Set last so the build steps above are not affected.
 ENV JAVA_TOOL_OPTIONS="-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=3128 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=3128" \
     MAVEN_ARGS="--global-settings /etc/harness/maven/settings.xml"
-
-LABEL org.opencontainers.image.version="${HARNESS_VERSION}" \
-      dev.harness.variant="java"

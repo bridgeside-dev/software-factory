@@ -16,7 +16,7 @@ ARG TARGETARCH
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl git jq less procps ripgrep unzip \
+      ca-certificates curl git jq procps ripgrep unzip \
       iptables iproute2 util-linux tinyproxy-bin \
  && rm -rf /var/lib/apt/lists/* \
  && command -v setpriv
@@ -63,16 +63,12 @@ COPY sandbox/base/harness-verify.sh              /usr/local/bin/harness-verify
 # wrapper that matches (and is verified by) the pinned digest.
 COPY wrapper/harnessw                           /opt/harness/wrapper/harnessw
 
-ENV HARNESS_VERSION=${HARNESS_VERSION} \
-    HARNESS_VARIANT=base \
-    CLAUDE_CONFIG_DIR=/home/agent/.claude \
-    DISABLE_AUTOUPDATER=1
+ENV CLAUDE_CONFIG_DIR=/home/agent/.claude
 
+# source links the GHCR package to this repository; version is what the
+# installer records in the pin. Variants inherit both.
 LABEL org.opencontainers.image.source="https://github.com/bridgeside-dev/software-factory" \
-      org.opencontainers.image.description="software-factory sandbox for Claude Code" \
-      org.opencontainers.image.version="${HARNESS_VERSION}" \
-      dev.harness.variant="base" \
-      dev.harness.claude-code-version="${CLAUDE_CODE_VERSION}"
+      org.opencontainers.image.version="${HARNESS_VERSION}"
 
 WORKDIR /workspace
 ENTRYPOINT ["/usr/local/bin/harness-entrypoint"]
