@@ -17,7 +17,6 @@ Usage: ./harnessw [command] [args...]
 Commands:
   (default)                       Run Claude Code in the sandbox; args go to claude
   -- [claude args...]             Same, for claude args that clash with harnessw's
-  shell [cmd...]                  Open a shell (or run a command) in the sandbox
   version                         Show the pinned sandbox and Claude Code versions
   doctor                          Check that everything needed to run the sandbox works
   upgrade [--version V] [--variant N]
@@ -27,7 +26,7 @@ Commands:
 Environment:
   ANTHROPIC_API_KEY               Required. Passed into the sandbox.
   HARNESS_REQUIRE_SIGNATURE=1     Fail upgrade/doctor if the image's provenance
-                                  cannot be verified (needs gh, logged in)
+                                  cannot be verified (needs cosign or a logged-in gh)
 EOF
 }
 
@@ -320,10 +319,6 @@ case "$cmd" in
     doctor ;;
   upgrade)
     shift; load_props; upgrade "$@" ;;
-  shell)
-    shift; load_props; ensure_image
-    if [ $# -eq 0 ]; then set -- bash; fi
-    run_container "$@" ;;
   --)
     shift; load_props; ensure_image; run_container harness-claude "$@" ;;
   *)

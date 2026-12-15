@@ -17,7 +17,6 @@ git add harnessw .harness && git commit -m "Add software-factory sandbox"
 export ANTHROPIC_API_KEY=sk-ant-...
 ./harnessw                    # interactive Claude session in the sandbox
 ./harnessw -p "fix the tests" # headless
-./harnessw shell              # bash in the sandbox
 ./harnessw doctor             # check the setup is healthy
 ./harnessw version            # show the pinned sandbox and Claude Code versions
 ./harnessw upgrade            # pin the latest published version

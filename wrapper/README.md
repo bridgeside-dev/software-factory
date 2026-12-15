@@ -24,7 +24,6 @@ digest=sha256:…
 | Command | What it does |
 |---------|--------------|
 | `./harnessw [args]` | Runs `claude [args]` in the sandbox. Use `./harnessw -- [args]` if an argument clashes with a harnessw command. |
-| `./harnessw shell [cmd]` | Opens bash, or runs a command, in the sandbox |
 | `./harnessw version` | Shows the pinned variant, version, Claude Code version and image |
 | `./harnessw doctor` | Checks the setup: pin file, API key, Docker daemon, image digest and variant, image signature (provenance), that the sandbox starts with its firewall verified, and whether an upgrade is available. Exits non-zero if any check fails. |
 | `./harnessw upgrade [--version V] [--variant N]` | Re-runs the installer to pin a new version or variant |
