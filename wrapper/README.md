@@ -17,7 +17,12 @@ image=ghcr.io/bridgeside-dev/software-factory
 variant=java
 version=1.2.0
 digest=sha256:…
+# Optional resource limits (docker --cpus / --memory); unset means no limit.
+cpus=4
+memory=8g
 ```
+
+`cpus` takes a number of CPUs (`4`, `2.5`) and `memory` a size (`512m`, `8g`); swap is capped at the same value as `memory`. The environment variables `HARNESS_CPUS` and `HARNESS_MEMORY` override them. `./harnessw pin` keeps these values.
 
 ## Usage
 
@@ -25,7 +30,7 @@ digest=sha256:…
 |---------|--------------|
 | `./harnessw [args]` | Runs `claude [args]` in the sandbox. Use `./harnessw -- [args]` if an argument clashes with a harnessw command. |
 | `./harnessw version` | Shows the pinned variant, version, Claude Code version and image |
-| `./harnessw doctor` | Checks the setup: pin file, API key, Docker daemon, image digest and variant, image signature (provenance), that the sandbox starts with its firewall verified, and whether a newer version is available. Exits non-zero if any check fails. |
+| `./harnessw doctor` | Checks the setup: pin file, API key, Docker daemon, image digest and variant, image signature (provenance), resource limits, that the sandbox starts with its firewall verified, and whether a newer version is available. Exits non-zero if any check fails. |
 | `./harnessw pin [VERSION] [--variant N]` | Re-runs the installer to pin `VERSION`, newer or older (default: `latest`), and optionally switch variant |
 
 `ANTHROPIC_API_KEY` must be set in your environment.
@@ -42,6 +47,7 @@ The pinned digest's build provenance (a Sigstore-signed attestation from `publis
 - The repository's `.git/config` and `.git/hooks` (and those of any submodules under `.git/modules`) mounted read-only on top. Git hooks and config can run code on the host, so the agent can use git, including committing, but can't change either.
 - A named volume, `harness-cache-<variant>`, mounted at `/cache` for dependency caches.
 - A per-repository named volume, `harness-claude-<repo>-<hash>`, mounted at `/home/agent/.claude`. It holds Claude's sessions and history, so `./harnessw --resume <id>` and `./harnessw --continue` work across runs. When an interactive session ends, the resume command printed is the `harnessw` one. `./harnessw version` shows the volume name; delete it with `docker volume rm` to start fresh.
+- `--cpus`, `--memory` and `--memory-swap`, if limits are set.
 - `NET_ADMIN` and `NET_RAW`, used only by the entrypoint to set up the firewall. The agent process has no capabilities.
 - `ANTHROPIC_API_KEY`, and your git name and email so commits are attributed to you.
 - On Linux, your uid/gid so files written in the container are owned by you.
