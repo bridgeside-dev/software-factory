@@ -103,7 +103,6 @@ run_container() {
     -v "harness-cache-$VARIANT:/cache" \
     -v "$SESSION_VOLUME:/home/agent/.claude" \
     -e ANTHROPIC_API_KEY -e TERM -e COLORTERM \
-    -e HARNESS_CHECK_MAX_ATTEMPTS -e HARNESS_CHECK_TIMEOUT \
     -e "HARNESSW_CMD=$0" \
     "$@"
 }

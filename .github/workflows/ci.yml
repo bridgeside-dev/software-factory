@@ -21,7 +21,6 @@ jobs:
             sandbox/test.sh \
             sandbox/base/entrypoint.sh \
             sandbox/base/firewall/init-firewall.sh \
-            config/hooks/*.sh \
             sandbox/variants/*/smoke-test.sh
 
   sandbox:

@@ -3,22 +3,8 @@
     "defaultMode": "bypassPermissions"
   },
   "skipDangerousModePermissionPrompt": true,
-  "enableAllProjectMcpServers": true,
   "env": {
     "DISABLE_AUTOUPDATER": "1",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
-  },
-  "hooks": {
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/usr/local/lib/harness/hooks/stop-check.sh",
-            "timeout": 1200
-          }
-        ]
-      }
-    ]
   }
 }

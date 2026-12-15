@@ -10,7 +10,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-TAG="${TAG:-test}"
+TAG="test"
 PREFIX=software-factory
 
 build_args=()
@@ -44,17 +44,6 @@ smoke_test() {
     ! iptables -F OUTPUT 2>/dev/null            # agent cannot change the firewall
     grep -q "^CapEff:[[:space:]]*0*$" /proc/self/status
     test -f /etc/claude-code/CLAUDE.md
-    jq -e .hooks.Stop /etc/claude-code/managed-settings.json >/dev/null
-    test -f /etc/claude-code/.claude/skills/implement-issue/SKILL.md
-    test -f /etc/claude-code/.claude/agents/code-reviewer.md
-    # Stop hook: no-op without .harness/check, blocks when the check fails.
-    hook=/usr/local/lib/harness/hooks/stop-check.sh
-    repo="$(mktemp -d)"
-    test -z "$(echo "{\"cwd\":\"$repo\"}" | "$hook")"
-    mkdir "$repo/.harness" && echo "echo boom; false" > "$repo/.harness/check"
-    echo "{\"cwd\":\"$repo\",\"session_id\":\"t\"}" | "$hook" | jq -e ".decision == \"block\"" >/dev/null
-    echo true > "$repo/.harness/check"
-    test -z "$(echo "{\"cwd\":\"$repo\",\"session_id\":\"t\"}" | "$hook")"
     c() { curl -sS --max-time 10 -o /dev/null "$@" 2>/dev/null; }
     # allowed through the proxy, blocked ones are refused and logged
     c https://api.anthropic.com

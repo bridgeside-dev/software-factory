@@ -9,11 +9,8 @@ target-repo/
 ├── harnessw
 └── .harness/
     ├── wrapper.properties     # image, variant, version, digest (the pin)
-    ├── allowed-domains.txt    # extra firewall domains for this repository
-    └── check                  # optional quality gate run before Claude finishes
+    └── allowed-domains.txt    # extra firewall domains for this repository
 ```
-
-The repository can also carry standard Claude Code project configuration (`CLAUDE.md`, `.claude/settings.json`, `.claude/skills/`, `.claude/agents/`, `.mcp.json`). See [config](../config/README.md#repository-level-configuration).
 
 ```properties
 image=ghcr.io/bridgeside-dev/software-factory

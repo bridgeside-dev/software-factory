@@ -2,7 +2,7 @@
 
 Run Claude Code inside a locked-down Docker sandbox, pinned per repository.
 
-- **Sandbox image.** The image contains Claude Code, a bundled Claude configuration (including shared factory skills, a code-review subagent and a `.harness/check` quality gate) and an egress firewall that only allows listed domains. A language-agnostic `base` image is extended by language **variants** (currently `java`).
+- **Sandbox image.** The image contains Claude Code, a bundled Claude configuration and an egress firewall that only allows listed domains. A language-agnostic `base` image is extended by language **variants** (currently `java`).
 - **Wrapper.** `harnessw`, similar to `mvnw`, is committed to each target repository. It pins the sandbox image by digest and runs Claude with the repository mounted at `/workspace`.
 - **Installer.** A `curl | sh` script adds the wrapper to a repository.
 
