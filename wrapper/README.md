@@ -28,7 +28,6 @@ digest=sha256:…
 |---------|--------------|
 | `./harnessw [args]` | Runs `claude [args]` in the sandbox. Use `./harnessw -- [args]` if an argument clashes with a harnessw command. |
 | `./harnessw shell [cmd]` | Opens bash, or runs a command, in the sandbox |
-| `./harnessw task [options] PROMPT` | Runs Claude headless on a new branch and commits the result. With `--push` / `--pr`, it also pushes the branch and opens a PR. See [Headless tasks](#headless-tasks). |
 | `./harnessw version` | Shows the pinned variant, version, Claude Code version and image |
 | `./harnessw doctor` | Checks the setup: pin file, API key, Docker daemon, image digest and variant, image signature (provenance), that the sandbox starts with its firewall verified, and whether an upgrade is available. Exits non-zero if any check fails. |
 | `./harnessw upgrade [--version V] [--variant N]` | Re-runs the installer to pin a new version or variant |
@@ -49,21 +48,5 @@ The pinned digest's build provenance (a Sigstore-signed attestation from `publis
 - `NET_ADMIN` and `NET_RAW`, used only by the entrypoint to set up the firewall. The agent process has no capabilities.
 - `ANTHROPIC_API_KEY`, and your git name and email so commits are attributed to you.
 - On Linux, your uid/gid so files written in the container are owned by you.
-
-## Headless tasks
-
-```sh
-./harnessw task "Add input validation to the signup form"     # commit on a new local branch
-./harnessw task --pr -f prompt.md --pr-body-file body.md      # also push it and open a PR
-```
-
-1. Requires a clean working tree. Creates the branch (default `harness/<slug>-<timestamp>`, or `--branch`) in a temporary `git worktree`, so your checkout is untouched.
-2. Runs `claude -p` in the sandbox, with the worktree mounted at `/workspace` and the prompt on stdin.
-3. On the host, commits everything in the worktree as one commit, then prints a summary. Hooks are disabled for this commit.
-4. With `--push` or `--pr`: pushes only that branch, then runs `gh pr create`. It refuses to push the remote's default branch, `main` or `master`. If it can't work out the default branch, it doesn't push.
-
-Exit status is 0 when a commit was made and 3 when Claude changed nothing (the branch is then deleted). If Claude fails, its changes are still committed locally, nothing is pushed, and Claude's exit status is returned. Run `./harnessw task --help` for every option.
-
-**No git credentials in the sandbox.** The sandbox doesn't see the repository's `.git`. A read-only file hides the worktree's `.git` and points git at a throwaway git dir. That git dir reads the repository's objects through a read-only mount. Claude can use `git status/diff/log` and can commit, but its commits are thrown away (their changes are kept). Nothing the agent writes to a git dir is ever used by git on the host. Pushing and opening the PR use the host's own credentials.
 
 This file is copied into the image at build time (`/opt/harness/wrapper/harnessw`). The installer extracts it from the pinned image, so the wrapper version always matches the sandbox version.

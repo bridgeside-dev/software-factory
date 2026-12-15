@@ -18,13 +18,10 @@ export ANTHROPIC_API_KEY=sk-ant-...
 ./harnessw                    # interactive Claude session in the sandbox
 ./harnessw -p "fix the tests" # headless
 ./harnessw shell              # bash in the sandbox
-./harnessw task --pr "..."    # headless: new branch, commit, push, open a PR (host-side)
 ./harnessw doctor             # check the setup is healthy
 ./harnessw version            # show the pinned sandbox and Claude Code versions
 ./harnessw upgrade            # pin the latest published version
 ```
-
-`./harnessw task` never gives the sandbox git credentials: the commit, the push and the PR are all made on the host. See [wrapper/](wrapper/README.md#headless-tasks).
 
 ## Repository layout
 
