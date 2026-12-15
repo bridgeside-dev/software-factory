@@ -9,6 +9,11 @@
 #   --version V      (HARNESS_VERSION)  image version tag; default "latest"
 #   --image PREFIX   (HARNESS_IMAGE)    image prefix; default ghcr.io/bridgeside-dev/software-factory
 #
+# The resolved digest's build provenance is verified with `gh attestation
+# verify` before it is pinned. Without an authenticated gh this only warns,
+# unless HARNESS_REQUIRE_SIGNATURE=1. HARNESS_SIGNER_REPO (owner/repo) overrides
+# the repository whose publish-sandbox.yml must have signed the image.
+#
 # Everything is inside main(), which runs only once the whole script has been
 # downloaded, so a truncated download cannot run partially.
 set -eu
@@ -46,6 +51,56 @@ resolve_digest() {
     | sed -n "s|^${1%:*}@||p" | head -n 1
 }
 
+# Repository whose .github/workflows/publish-sandbox.yml must have signed the
+# image: HARNESS_SIGNER_REPO, or owner/repo taken from a ghcr.io image prefix.
+signer_repo() {
+  if [ -n "${HARNESS_SIGNER_REPO:-}" ]; then printf '%s\n' "$HARNESS_SIGNER_REPO"; return; fi
+  case "$1" in
+    ghcr.io/*/*) printf '%s\n' "$1" | cut -d/ -f2-3 ;;
+    *) return 1 ;;
+  esac
+}
+
+# verify_provenance IMAGE_PREFIX REF: check the build provenance attestation
+# that publish-sandbox.yml pushed for REF (image@digest). Sets SIG_MSG.
+# Returns 0 verified, 1 verification failed, 2 could not verify (no gh, gh
+# not logged in, or no known signer for this image).
+# Keep in sync with the copy in wrapper/harnessw.
+verify_provenance() {
+  if ! sig_repo="$(signer_repo "$1")"; then
+    SIG_MSG="no known signer for $1 (set HARNESS_SIGNER_REPO=owner/repo)"; return 2
+  fi
+  if ! command -v gh >/dev/null 2>&1; then
+    SIG_MSG="gh CLI not installed; cannot verify image provenance"; return 2
+  fi
+  if ! gh auth status >/dev/null 2>&1; then
+    SIG_MSG="gh is not logged in (gh auth login or GH_TOKEN); cannot verify image provenance"; return 2
+  fi
+  if sig_out="$(gh attestation verify "oci://$2" --repo "$sig_repo" \
+      --signer-workflow "$sig_repo/.github/workflows/publish-sandbox.yml" \
+      --source-ref refs/heads/main 2>&1)"; then
+    SIG_MSG="provenance verified: built by $sig_repo publish-sandbox.yml on main"; return 0
+  fi
+  SIG_MSG="provenance verification failed for $2:
+$(printf '%s\n' "$sig_out" | sed 's/^/    /')"
+  return 1
+}
+
+# Verify REF before pinning it: fail on a bad signature; warn when it can't be
+# checked, or fail if HARNESS_REQUIRE_SIGNATURE=1.
+check_signature() {
+  say "Verifying provenance of $2 ..."
+  if verify_provenance "$1" "$2"; then rc=0; else rc=$?; fi
+  case "$rc" in
+    0) say "  $SIG_MSG" ;;
+    1) die "$SIG_MSG" ;;
+    *)
+      [ "${HARNESS_REQUIRE_SIGNATURE:-0}" != 1 ] || die "$SIG_MSG (HARNESS_REQUIRE_SIGNATURE=1)"
+      say "WARNING: $SIG_MSG"
+      say "WARNING: pinning $2 WITHOUT signature verification" ;;
+  esac
+}
+
 main() {
   image="${HARNESS_IMAGE:-ghcr.io/bridgeside-dev/software-factory}"
   variant="${HARNESS_VARIANT:-}"
@@ -74,6 +129,7 @@ main() {
   digest="$(resolve_digest "$tag_ref")" || die "could not find $tag_ref (unknown variant or version?)"
   printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || die "unexpected digest for $tag_ref: '$digest'"
   ref="$image/$variant@$digest"
+  check_signature "$image" "$ref"
 
   say "Pulling $ref ..."
   docker pull -q "$ref" >/dev/null || die "failed to pull $ref"
