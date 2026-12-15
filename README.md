@@ -39,3 +39,7 @@ Versions follow semver (`MAJOR.MINOR.PATCH`). Pushes to `main` and pull requests
 2. The workflow builds `base` and then every variant for `linux/amd64` and `linux/arm64`, and pushes them to `ghcr.io/bridgeside-dev/software-factory/<variant>` tagged `1.2.0`, `sha-<commit>` and `latest`. Each image gets a keyless (Sigstore) SLSA build provenance attestation, pushed to the registry alongside it.
 3. The installer and `./harnessw pin` verify that attestation before pinning a digest, using a logged-in `gh` or else `cosign`, and `./harnessw doctor` re-checks it. With neither available they warn instead, unless `HARNESS_REQUIRE_SIGNATURE=1`.
 4. Repositories stay on their pinned digest until someone runs `./harnessw pin` and commits the change.
+
+### Dependency updates
+
+Build inputs are pinned: base images by digest, Claude Code, Maven and Gradle by version and checksum, GitHub Actions by commit SHA. Each week, `.github/workflows/update-pins.yml` runs `.github/scripts/update-pins.sh` and opens (or updates) one PR from the `update-pins` branch with any newer pins, then starts CI on it. Dependabot (`.github/dependabot.yml`) opens PRs for GitHub Actions. Merging an update doesn't publish anything; the next release tag does.

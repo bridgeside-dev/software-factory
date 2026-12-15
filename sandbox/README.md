@@ -23,7 +23,8 @@ sandbox/
 
 ## Base image
 
-- Debian (trixie-slim), git, curl, jq, ripgrep and Claude Code. The Claude Code binary is pinned by `CLAUDE_CODE_VERSION` and checked against the sha256 in Anthropic's release manifest.
+- Debian (trixie-slim, pinned by digest), git, curl, jq, ripgrep and Claude Code. The Claude Code binary is pinned by `CLAUDE_CODE_VERSION` and checked against the sha256 in Anthropic's release manifest.
+- Base images (`OS_IMAGE`, `JDK_IMAGE`) are pinned as `tag@sha256:digest`; Maven and Gradle by version and checksum. [`.github/scripts/update-pins.sh`](../.github/scripts/update-pins.sh) refreshes all of these, and a weekly workflow opens a PR with the result.
 - The Claude configuration from [`config/`](../config) and the wrapper from [`wrapper/`](../wrapper) are copied in.
 - Runs as the non-root user `agent`, with no sudo.
 
@@ -87,7 +88,7 @@ Add the variant's Claude guidance at `config/variants/<name>.md`. CI discovers t
 sandbox/test.sh           # base + all variants
 sandbox/test.sh java      # base + java
 TAG=mine sandbox/test.sh  # tag the images software-factory/*:mine (default: test)
-# If Docker Hub rate-limits you:
-OS_IMAGE=mirror.gcr.io/library/debian:trixie-slim \
-JDK_IMAGE=mirror.gcr.io/library/eclipse-temurin:21.0.13.1_2-jdk sandbox/test.sh
+# If Docker Hub rate-limits you (mirror.gcr.io serves the same digests):
+OS_IMAGE=mirror.gcr.io/library/debian:trixie-slim@sha256:<digest> \
+JDK_IMAGE=mirror.gcr.io/library/eclipse-temurin:21-jdk@sha256:<digest> sandbox/test.sh
 ```
