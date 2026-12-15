@@ -26,6 +26,8 @@ Commands:
 
 Environment:
   ANTHROPIC_API_KEY               Required. Passed into the sandbox.
+  HARNESS_REQUIRE_SIGNATURE=1     Fail upgrade/doctor if the image's provenance
+                                  cannot be verified (needs gh, logged in)
 EOF
 }
 
@@ -128,6 +130,56 @@ ok()   { printf '  [ok]   %s\n' "$*"; }
 warn() { printf '  [warn] %s\n' "$*"; }
 fail() { printf '  [FAIL] %s\n' "$*"; FAILURES=$((FAILURES + 1)); }
 
+# --- provenance ---------------------------------------------------------------
+# Repository whose .github/workflows/publish-sandbox.yml must have signed the
+# image: HARNESS_SIGNER_REPO, or owner/repo taken from a ghcr.io image prefix.
+signer_repo() {
+  if [ -n "${HARNESS_SIGNER_REPO:-}" ]; then printf '%s\n' "$HARNESS_SIGNER_REPO"; return; fi
+  case "$1" in
+    ghcr.io/*/*) printf '%s\n' "$1" | cut -d/ -f2-3 ;;
+    *) return 1 ;;
+  esac
+}
+
+# verify_provenance IMAGE_PREFIX REF: check the build provenance attestation
+# that publish-sandbox.yml pushed for REF (image@digest). Sets SIG_MSG.
+# Returns 0 verified, 1 verification failed, 2 could not verify (no gh, gh
+# not logged in, or no known signer for this image).
+# Keep in sync with the copy in installer/install.sh.
+verify_provenance() {
+  if ! sig_repo="$(signer_repo "$1")"; then
+    SIG_MSG="no known signer for $1 (set HARNESS_SIGNER_REPO=owner/repo)"; return 2
+  fi
+  if ! command -v gh >/dev/null 2>&1; then
+    SIG_MSG="gh CLI not installed; cannot verify image provenance"; return 2
+  fi
+  if ! gh auth status >/dev/null 2>&1; then
+    SIG_MSG="gh is not logged in (gh auth login or GH_TOKEN); cannot verify image provenance"; return 2
+  fi
+  if sig_out="$(gh attestation verify "oci://$2" --repo "$sig_repo" \
+      --signer-workflow "$sig_repo/.github/workflows/publish-sandbox.yml" \
+      --source-ref refs/heads/main 2>&1)"; then
+    SIG_MSG="provenance verified: built by $sig_repo publish-sandbox.yml on main"; return 0
+  fi
+  SIG_MSG="provenance verification failed for $2:
+$(printf '%s\n' "$sig_out" | sed 's/^/    /')"
+  return 1
+}
+
+doctor_signature() {
+  if verify_provenance "$IMAGE" "$REF"; then rc=0; else rc=$?; fi
+  case "$rc" in
+    0) ok "signature: $SIG_MSG" ;;
+    1) fail "signature: $SIG_MSG" ;;
+    *)
+      if [ "${HARNESS_REQUIRE_SIGNATURE:-0}" = 1 ]; then
+        fail "signature: $SIG_MSG (HARNESS_REQUIRE_SIGNATURE=1)"
+      else
+        warn "signature: $SIG_MSG"
+      fi ;;
+  esac
+}
+
 doctor() {
   echo "harnessw doctor ($ROOT)"
 
@@ -178,6 +230,8 @@ doctor() {
   else
     fail "image variant '$label' does not match pinned variant '$VARIANT'"
   fi
+
+  doctor_signature
 
   # Start the sandbox without running Claude: the entrypoint applies and
   # verifies the firewall (including this repo's allowlist) and exits non-zero

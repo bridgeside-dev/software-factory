@@ -21,6 +21,11 @@ on:
 permissions:
   contents: read
   packages: write
+  # Keyless (Sigstore) build provenance attestations for every pushed image.
+  # Verified by the installer and `harnessw doctor` with `gh attestation verify`.
+  id-token: write
+  attestations: write
+  artifact-metadata: write
 
 concurrency:
   group: publish-sandbox
@@ -79,6 +84,12 @@ jobs:
             ${{ needs.plan.outputs.prefix }}/base:latest
           cache-from: type=gha,scope=base
           cache-to: type=gha,mode=max,scope=base
+      - name: Attest base build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ needs.plan.outputs.prefix }}/base
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
       - name: Summary
         run: |
           echo "### base \`${{ needs.plan.outputs.version }}\`" >> "$GITHUB_STEP_SUMMARY"
@@ -117,6 +128,12 @@ jobs:
             ${{ needs.plan.outputs.prefix }}/${{ matrix.variant }}:latest
           cache-from: type=gha,scope=${{ matrix.variant }}
           cache-to: type=gha,mode=max,scope=${{ matrix.variant }}
+      - name: Attest ${{ matrix.variant }} build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ needs.plan.outputs.prefix }}/${{ matrix.variant }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
       - name: Summary
         run: |
           echo "### ${{ matrix.variant }} \`${{ needs.plan.outputs.version }}\`" >> "$GITHUB_STEP_SUMMARY"

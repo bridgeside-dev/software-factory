@@ -15,13 +15,27 @@ curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/mai
 | `--variant NAME` | `HARNESS_VARIANT` | The variant already pinned in the repository. Otherwise it's detected: `java` if there's a `pom.xml`, `build.gradle*` or `mvnw`/`gradlew`, and `base` if not. |
 | `--version V` | `HARNESS_VERSION` | `latest` |
 | `--image PREFIX` | `HARNESS_IMAGE` | `ghcr.io/bridgeside-dev/software-factory` |
+| | `HARNESS_REQUIRE_SIGNATURE` | unset. Set to `1` to fail when provenance can't be verified. |
+| | `HARNESS_SIGNER_REPO` | `owner/repo` from a `ghcr.io/owner/repo` prefix. The repository whose `publish-sandbox.yml` must have built the image. |
 
 ## What it does
 
 1. Checks for git and a running Docker daemon.
 2. Resolves `<image>/<variant>:<version>` to its multi-arch digest.
-3. Pulls the image by digest and checks its variant label.
-4. Copies `harnessw` out of that image without running it.
-5. Writes `harnessw`, `.harness/wrapper.properties` and, if missing, `.harness/allowed-domains.txt` and a commented-out `.harness/check` (see [config](../config/README.md#quality-gate-harnesscheck)).
+3. Verifies the digest's build provenance (see below).
+4. Pulls the image by digest and checks its variant label.
+5. Copies `harnessw` out of that image without running it.
+6. Writes `harnessw`, `.harness/wrapper.properties` and, if missing, `.harness/allowed-domains.txt` and a commented-out `.harness/check` (see [config](../config/README.md#quality-gate-harnesscheck)).
 
 It only writes inside the target repository. All the logic is inside `main()`, so a partially downloaded script won't run. `./harnessw upgrade` uses this same script.
+
+## Signature verification
+
+Before pinning, the installer runs:
+
+```sh
+gh attestation verify oci://<image>/<variant>@<digest> --repo <owner/repo> \
+  --signer-workflow <owner/repo>/.github/workflows/publish-sandbox.yml --source-ref refs/heads/main
+```
+
+This checks that the digest was built by this repository's publish workflow on `main`. If verification fails, the installer stops and nothing is written. If `gh` isn't installed or logged in (`gh auth login`, or `GH_TOKEN`), it prints a warning and pins the digest anyway. Set `HARNESS_REQUIRE_SIGNATURE=1` to make that an error.

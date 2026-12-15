@@ -36,5 +36,6 @@ export ANTHROPIC_API_KEY=sk-ant-...
 ## How a release works
 
 1. A push to `main` that touches `sandbox/`, `config/` or `wrapper/` triggers `.github/workflows/publish-sandbox.yml`.
-2. The workflow builds `base` and then every variant for `linux/amd64` and `linux/arm64`, and pushes them to `ghcr.io/bridgeside-dev/software-factory/<variant>` tagged `<yyyy.mm.dd>-<run>`, `sha-<commit>` and `latest`.
-3. Repositories stay on their pinned digest until someone runs `./harnessw upgrade` and commits the change.
+2. The workflow builds `base` and then every variant for `linux/amd64` and `linux/arm64`, and pushes them to `ghcr.io/bridgeside-dev/software-factory/<variant>` tagged `<yyyy.mm.dd>-<run>`, `sha-<commit>` and `latest`. Each image gets a keyless (Sigstore) SLSA build provenance attestation, pushed to the registry alongside it.
+3. The installer and `./harnessw upgrade` verify that attestation with `gh attestation verify` before pinning a digest, and `./harnessw doctor` re-checks it. Without an authenticated `gh` they warn instead, unless `HARNESS_REQUIRE_SIGNATURE=1`.
+4. Repositories stay on their pinned digest until someone runs `./harnessw upgrade` and commits the change.
