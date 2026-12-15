@@ -22,7 +22,7 @@ sandbox/
 ## Base image
 
 - Debian (trixie-slim), git, curl, jq, ripgrep and Claude Code. The Claude Code binary is pinned by `CLAUDE_CODE_VERSION` and checked against the sha256 in Anthropic's release manifest.
-- The Claude configuration from [`config/`](../config) and the wrapper from [`wrapper/`](../wrapper) are copied in.
+- The Claude configuration from [`config/`](../config) is copied in: managed settings, factory skills and subagents under `/etc/claude-code/`, and the Stop hook under `/usr/local/lib/harness/hooks/`. The wrapper from [`wrapper/`](../wrapper) is copied in too.
 - Runs as the non-root user `agent`, with no sudo.
 
 ## Startup sequence (`entrypoint.sh`)

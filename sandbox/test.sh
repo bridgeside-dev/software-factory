@@ -41,6 +41,17 @@ smoke_test() {
     ! curl -sS --max-time 5 -o /dev/null https://example.com 2>/dev/null
     curl -sS --max-time 10 -o /dev/null https://api.anthropic.com
     test -f /etc/claude-code/CLAUDE.md
+    jq -e .hooks.Stop /etc/claude-code/managed-settings.json >/dev/null
+    test -f /etc/claude-code/.claude/skills/implement-issue/SKILL.md
+    test -f /etc/claude-code/.claude/agents/code-reviewer.md
+    # Stop hook: no-op without .harness/check, blocks when the check fails.
+    hook=/usr/local/lib/harness/hooks/stop-check.sh
+    repo="$(mktemp -d)"
+    test -z "$(echo "{\"cwd\":\"$repo\"}" | "$hook")"
+    mkdir "$repo/.harness" && echo "echo boom; false" > "$repo/.harness/check"
+    echo "{\"cwd\":\"$repo\",\"session_id\":\"t\"}" | "$hook" | jq -e ".decision == \"block\"" >/dev/null
+    echo true > "$repo/.harness/check"
+    test -z "$(echo "{\"cwd\":\"$repo\",\"session_id\":\"t\"}" | "$hook")"
   '
   if [ -f "sandbox/variants/$variant/smoke-test.sh" ]; then
     run -v "$PWD/sandbox/variants/$variant/smoke-test.sh:/tmp/smoke-test.sh:ro" "$image" bash /tmp/smoke-test.sh

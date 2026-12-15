@@ -22,6 +22,6 @@ curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/mai
 2. Resolves `<image>/<variant>:<version>` to its multi-arch digest.
 3. Pulls the image by digest and checks its variant label.
 4. Copies `harnessw` out of that image without running it.
-5. Writes `harnessw`, `.harness/wrapper.properties` and, if missing, `.harness/allowed-domains.txt`.
+5. Writes `harnessw`, `.harness/wrapper.properties` and, if missing, `.harness/allowed-domains.txt` and a commented-out `.harness/check` (see [config](../config/README.md#quality-gate-harnesscheck)).
 
 It only writes inside the target repository. All the logic is inside `main()`, so a partially downloaded script won't run. `./harnessw upgrade` uses this same script.

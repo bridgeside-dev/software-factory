@@ -50,6 +50,11 @@ COPY sandbox/base/firewall/init-firewall.sh      /usr/local/lib/harness/init-fir
 COPY sandbox/base/firewall/allowed-domains.txt   /etc/harness/allowed-domains.d/00-base.txt
 COPY config/managed-settings.json             /etc/claude-code/managed-settings.json
 COPY config/CLAUDE.md                           /etc/harness/claude.d/00-base.md
+# Factory skills and subagents go in the managed (policy) directory, which
+# Claude Code reads for every user; nothing needs copying into the home dir.
+COPY config/skills/                             /etc/claude-code/.claude/skills/
+COPY config/agents/                             /etc/claude-code/.claude/agents/
+COPY --chmod=0755 config/hooks/                 /usr/local/lib/harness/hooks/
 COPY sandbox/base/entrypoint.sh                  /usr/local/bin/harness-entrypoint
 COPY sandbox/base/harness-claude.sh              /usr/local/bin/harness-claude
 # The wrapper ships inside the image so installs/upgrades copy the exact
