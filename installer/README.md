@@ -7,7 +7,7 @@ curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/mai
 
 # choose a variant / version explicitly
 curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/main/installer/install.sh \
-  | sh -s -- --variant java --version 2026.12.15-42
+  | sh -s -- --variant java --version 1.2.0
 ```
 
 | Option | Env var | Default |
@@ -32,18 +32,18 @@ It only writes inside the target repository. All the logic is inside `main()`, s
 
 ## Signature verification
 
-Before pinning, the installer checks that the digest was built by this repository's publish workflow on `main`. It uses whichever verifier is available:
+Before pinning, the installer checks that the digest was built by this repository's publish workflow from a release tag (`vMAJOR.MINOR.PATCH`). It uses whichever verifier is available:
 
 - **gh** (if installed and logged in):
   ```sh
   gh attestation verify oci://<image>/<variant>@<digest> --repo <owner/repo> \
-    --signer-workflow <owner/repo>/.github/workflows/publish-sandbox.yml --source-ref refs/heads/main
+    --cert-identity-regex '^https://github\.com/<owner/repo>/\.github/workflows/publish-sandbox\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'
   ```
 - **cosign** 2.5 or later. No login is needed.
   ```sh
   cosign verify-attestation --new-bundle-format=true --type slsaprovenance1 \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-    --certificate-identity https://github.com/<owner/repo>/.github/workflows/publish-sandbox.yml@refs/heads/main \
+    --certificate-identity-regexp '^https://github\.com/<owner/repo>/\.github/workflows/publish-sandbox\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
     <image>/<variant>@<digest>
   ```
 

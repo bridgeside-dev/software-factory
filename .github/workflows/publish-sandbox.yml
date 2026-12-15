@@ -1,22 +1,16 @@
-# Builds the multi-arch (amd64 + arm64) sandbox images and publishes them to
-# GHCR on every push to main:
-#   ghcr.io/<owner>/<repo>/base:<version>
-#   ghcr.io/<owner>/<repo>/<variant>:<version>   (one per sandbox/variants/*)
+# Publishes a release when a semver tag vX.Y.Z is pushed. Builds the
+# multi-arch (amd64 + arm64) sandbox images and pushes them to GHCR:
+#   ghcr.io/<owner>/<repo>/base:X.Y.Z
+#   ghcr.io/<owner>/<repo>/<variant>:X.Y.Z   (one per sandbox/variants/*)
 # Each image is also tagged `latest` and `sha-<commit>`. Every variant is
 # rebuilt from the base digest built in the same run, so one version number
 # means the same base, Claude Code and config across all variants.
+# The tagged commit must be on main.
 name: Publish sandbox
 
 on:
   push:
-    branches: [main]
-    paths:
-      - sandbox/**
-      - config/**
-      - wrapper/**
-      - .dockerignore
-      - .github/workflows/publish-sandbox.yml
-  workflow_dispatch:
+    tags: ['v*']
 
 permissions:
   contents: read
@@ -40,15 +34,24 @@ jobs:
       variants: ${{ steps.plan.outputs.variants }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Compute version, image prefix and variant list
         id: plan
         run: |
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag $GITHUB_REF_NAME is not a release tag (vMAJOR.MINOR.PATCH)"; exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::tag $GITHUB_REF_NAME points to a commit that is not on main"; exit 1
+          fi
           echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-          echo "version=$(date -u +%Y.%m.%d)-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           variants=$(find sandbox/variants -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | jq -Rsc 'split("\n") | map(select(length > 0))')
           echo "variants=$variants" >> "$GITHUB_OUTPUT"
 
   test:
+    needs: plan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

@@ -15,7 +15,7 @@ target-repo/
 ```properties
 image=ghcr.io/bridgeside-dev/software-factory
 variant=java
-version=2026.12.15-42
+version=1.2.0
 digest=sha256:…
 ```
 

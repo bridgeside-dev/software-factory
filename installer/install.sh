@@ -2,7 +2,7 @@
 # Install the software-factory sandbox wrapper in a git repository, or change its pinned version.
 #
 #   curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/main/installer/install.sh | sh
-#   curl -fsSL .../install.sh | sh -s -- --variant java --version 2026.12.15-42
+#   curl -fsSL .../install.sh | sh -s -- --variant java --version 1.2.0
 #
 # Options (or environment variables):
 #   --variant NAME   (HARNESS_VARIANT)  sandbox variant; detected from the repo if unset
@@ -73,6 +73,8 @@ verify_provenance() {
     SIG_MSG="no known signer for $1 (set HARNESS_SIGNER_REPO=owner/repo)"; return 2
   fi
   sig_workflow="$sig_repo/.github/workflows/publish-sandbox.yml"
+  # Releases are built from vX.Y.Z tags; this is the signing certificate's identity.
+  sig_identity="^https://github\\.com/$(printf '%s' "$sig_workflow" | sed 's/\./\\./g')@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+\$"
   verifier="${HARNESS_VERIFIER:-}"
   if [ -z "$verifier" ]; then
     if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
@@ -89,8 +91,8 @@ verify_provenance() {
       gh auth status >/dev/null 2>&1 \
         || { SIG_MSG="gh is not logged in (gh auth login or GH_TOKEN); cannot verify image provenance"; return 2; }
       if sig_out="$(gh attestation verify "oci://$2" --repo "$sig_repo" \
-          --signer-workflow "$sig_workflow" --source-ref refs/heads/main 2>&1)"; then
-        SIG_MSG="provenance verified with gh: built by $sig_repo publish-sandbox.yml on main"; return 0
+          --cert-identity-regex "$sig_identity" 2>&1)"; then
+        SIG_MSG="provenance verified with gh: built by $sig_repo publish-sandbox.yml from a release tag"; return 0
       fi ;;
     cosign)
       command -v cosign >/dev/null 2>&1 || { SIG_MSG="cosign not installed; cannot verify image provenance"; return 2; }
@@ -105,9 +107,9 @@ verify_provenance() {
       fi
       if sig_out="$(cosign verify-attestation --new-bundle-format=true --type slsaprovenance1 \
           --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-          --certificate-identity "https://github.com/$sig_workflow@refs/heads/main" \
+          --certificate-identity-regexp "$sig_identity" \
           "$2" 2>&1 >/dev/null)"; then
-        SIG_MSG="provenance verified with cosign: built by $sig_repo publish-sandbox.yml on main"; return 0
+        SIG_MSG="provenance verified with cosign: built by $sig_repo publish-sandbox.yml from a release tag"; return 0
       fi ;;
     *)
       SIG_MSG="unknown HARNESS_VERIFIER '$verifier' (use gh or cosign)"; return 2 ;;

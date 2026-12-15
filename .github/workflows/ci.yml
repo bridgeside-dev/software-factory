@@ -1,9 +1,12 @@
-# Pull request checks: lint all shell scripts, then build and smoke-test the
-# sandbox images (amd64 only; publishing happens in publish-sandbox.yml).
+# Pull request and main-branch checks: lint all shell scripts, then build and
+# smoke-test the sandbox images (amd64 only). Nothing is published here; releases
+# are published from vX.Y.Z tags by publish-sandbox.yml.
 name: CI
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
