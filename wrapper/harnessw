@@ -18,7 +18,7 @@ Usage: ./harnessw [command] [args...]
   (no command)                 Run Claude Code in the sandbox; args go to claude
   -- [claude args...]          Same, for claude args that clash with these commands
   verify [--allow-build-changes] [--base REF]
-                               Run the checks on the committed HEAD in a fresh
+                               Run the checks on the working tree in a fresh
                                sandbox; the exit status is the verdict
   doctor                       Check that the sandbox starts
   version                      Show the pinned sandbox
@@ -122,10 +122,11 @@ EOF
     "$@"
 }
 
-# verify [--base REF] [--allow-build-changes]: run the checks on a clean copy
-# of the committed HEAD in a fresh sandbox: no agent, no Claude state, no API
-# key. Checks that look at what changed compare HEAD with REF (default:
-# origin/main, else main). The exit status is the verdict.
+# verify [--base REF] [--allow-build-changes]: run the checks on the working
+# tree, as it would be committed, in a fresh sandbox: no agent, no Claude
+# state, no API key. Checks that look at what changed compare it with where it
+# branched from REF (default: origin/main, else main). The exit status is the
+# verdict.
 verify() {
   base=""
   allow=0
@@ -136,44 +137,48 @@ verify() {
       *) die "unknown verify option: $1" ;;
     esac
   done
-  commit="$(git -C "$ROOT" rev-parse --verify --quiet HEAD)" || die "nothing to verify: no commits"
   if [ -z "$base" ]; then
     for ref in origin/main main; do
       if git -C "$ROOT" rev-parse --verify --quiet "$ref" >/dev/null; then base="$ref"; break; fi
     done
   fi
-  if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
-    echo "harnessw: verifying HEAD; uncommitted changes are not included" >&2
-  fi
   if [ -f "$ROOT/.gitmodules" ]; then
     echo "harnessw: submodule contents are not included" >&2
   fi
 
-  # A clean copy of HEAD, and what changed since it left the base branch.
   dir="$(mktemp -d "${TMPDIR:-/tmp}/harness-verify.XXXXXX")"
   trap 'rm -rf "$dir"' EXIT
   trap 'exit 130' INT TERM
   mkdir "$dir/workspace" "$dir/changes"
-  git -C "$ROOT" archive "$commit" | tar -x -C "$dir/workspace"
+
+  # The working tree as `git add -A` would commit it: tracked and new files,
+  # without anything .gitignore excludes. Built in a copy of the index, so
+  # your staging area isn't touched. (In CI it's just the checked-out commit.)
+  index="$(git -C "$ROOT" rev-parse --absolute-git-dir)/index"
+  if [ -f "$index" ]; then cp "$index" "$dir/index"; fi
+  GIT_INDEX_FILE="$dir/index" git -C "$ROOT" add -A
+  tree="$(GIT_INDEX_FILE="$dir/index" git -C "$ROOT" write-tree)"
+  git -C "$ROOT" archive "$tree" | tar -x -C "$dir/workspace"
+
+  # What changed since the base branch.
   : > "$dir/changes/changes.diff"
   : > "$dir/changes/changed-files"
-  if [ -n "$base" ]; then
-    since="$(git -C "$ROOT" merge-base "$base" "$commit")" || die "can't compare with $base"
-    git -C "$ROOT" diff --no-color "$since" "$commit" > "$dir/changes/changes.diff"
-    git -C "$ROOT" diff --name-only "$since" "$commit" > "$dir/changes/changed-files"
+  if [ -n "$base" ] && since="$(git -C "$ROOT" merge-base "$base" HEAD 2>/dev/null)"; then
+    git -C "$ROOT" diff --no-color "$since" "$tree" > "$dir/changes/changes.diff"
+    git -C "$ROOT" diff --name-only "$since" "$tree" > "$dir/changes/changed-files"
   else
-    echo "harnessw: no main branch, so checks that compare with it see no changes (use --base REF)" >&2
+    echo "harnessw: no main branch to compare with, so the checks see no changes (use --base REF)" >&2
   fi
 
   # shellcheck disable=SC2046 # common_opts is word-split on purpose
   if docker run $(common_opts) -v "$dir/workspace:/workspace" -w /workspace -v "$dir/changes:/harness:ro" \
-      -e "SOURCE_DATE_EPOCH=$(git -C "$ROOT" log -1 --format=%ct "$commit")" \
+      -e "SOURCE_DATE_EPOCH=$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || echo 0)" \
       -e "HARNESS_ALLOW_BUILD_CHANGES=$allow" \
       "$REF" harness-verify </dev/null; then
-    echo "harnessw: verify passed ($commit)" >&2
+    echo "harnessw: verify passed" >&2
   else
     status=$?
-    echo "harnessw: verify FAILED ($commit)" >&2
+    echo "harnessw: verify FAILED" >&2
     exit "$status"
   fi
 }

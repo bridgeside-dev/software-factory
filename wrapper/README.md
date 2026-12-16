@@ -15,7 +15,7 @@ target-repo/
 | Command | What it does |
 |---------|--------------|
 | `./harnessw [args]` | Runs `claude [args]` in the sandbox. Use `./harnessw -- [args]` if an argument clashes with a command below. |
-| `./harnessw verify` | Runs the checks on the committed `HEAD` in a fresh sandbox. The exit status is the verdict. |
+| `./harnessw verify` | Runs the checks on your working tree in a fresh sandbox. The exit status is the verdict. |
 | `./harnessw doctor` | Starts the sandbox without Claude, to check it works. |
 | `./harnessw version` | Shows the pinned variant, version and image. |
 | `./harnessw pin [VERSION] [--variant N]` | Pins another version (newer or older; default `latest`) or variant. |
@@ -32,7 +32,7 @@ Set `CLAUDE_CODE_OAUTH_TOKEN` to use your Claude subscription (create it with `c
 
 ## verify
 
-`./harnessw verify` is the check to trust, locally and in CI. It copies the committed `HEAD` (no uncommitted, untracked or ignored files, no submodule contents) and runs the checks in a fresh container from the pinned image, with no agent and no API key. The environment is fixed: `TZ=UTC`, `LANG=C.UTF-8`, `SOURCE_DATE_EPOCH` set to the commit time.
+`./harnessw verify` is the check to trust, locally and in CI. It copies your working tree as it would be committed (uncommitted and new files included; anything `.gitignore` excludes, and submodule contents, left out) and runs the checks in a fresh container from the pinned image, with no agent and no API key. So you can verify before you commit; in CI it checks the checked-out commit. The environment is fixed: `TZ=UTC`, `LANG=C.UTF-8`, `SOURCE_DATE_EPOCH` set to the last commit's time.
 
 It prints one line per check and fails if any fails:
 
@@ -44,7 +44,7 @@ It prints one line per check and fails if any fails:
 | `tests-not-weakened` (java) | the change removes `@Test`s or adds `@Disabled` / `@Ignore` |
 | `build` | the build or tests fail. For java: `mvn verify` or `gradle check` (or `./mvnw` / `./gradlew`), no test retries, run twice: then again from clean with the network off, so a build that needs the network fails. A repository's `.harness/verify` replaces this (run directly if executable, else with `bash`); `base` has no default build |
 
-"The change" is `HEAD` compared with where it branched from `origin/main` (or `main`); use `--base REF` for another branch. On `main` itself there's no change, so only `pinned-dependencies` and `build` have anything to check.
+"The change" is the working tree compared with where your branch left `origin/main` (or `main`); use `--base REF` for another branch. On `main` itself there's no change, so only `pinned-dependencies` and `build` have anything to check.
 
 ## Testing
 

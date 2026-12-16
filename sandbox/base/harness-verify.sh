@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Runs the checks for ./harnessw verify, in a fresh sandbox, on a clean copy
-# of the committed HEAD in /workspace. Each check is a script in
+# Runs the checks for ./harnessw verify, in a fresh sandbox, on a copy of the
+# repository's working tree in /workspace. Each check is a script in
 # /usr/local/lib/harness/checks/, run in name order (base and variants add
 # their own). A check exits non-zero and says why if it fails; its output is
 # only shown then. Every check runs; the exit status is 1 if any failed.
 #
 # Checks that look at what changed read /harness/changes.diff and
-# /harness/changed-files: HEAD compared with its base branch (empty if none).
+# /harness/changed-files: the working tree compared with its base branch
+# (empty if none).
 set -uo pipefail
 
 # A fixed environment, so results don't depend on the machine.

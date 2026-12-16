@@ -165,10 +165,15 @@ test_verify() {
   echo 'test "$TZ" = UTC && test "$LANG" = C.UTF-8 && test -n "$SOURCE_DATE_EPOCH"' > .harness/verify
   commit_all "harness verify"
   ./harnessw verify || fail "$v: verify failed with a passing .harness/verify"
-  # Only HEAD is verified: uncommitted changes don't count.
+  # Uncommitted changes count; files .gitignore excludes don't.
   echo 'exit 1' > .harness/verify
-  ./harnessw verify || fail "$v: verify used uncommitted changes"
+  refute ./harnessw verify
   git checkout -q -- .harness/verify
+  printf 'ignored.txt\n' > .gitignore && printf 'token = ghp_%s\n' 0123456789abcdefABCDEF0123456789abcd > ignored.txt
+  commit_all "ignore"
+  git checkout -q -b ignored && printf 'token = ghp_%s\n' fedcba9876543210FEDCBA9876543210dcba > ignored.txt
+  ./harnessw verify || fail "$v: verify included a git-ignored file"
+  git checkout -q main
 }
 
 test_variant() {
