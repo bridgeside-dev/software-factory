@@ -70,14 +70,17 @@ jobs:
       - run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Push from BuildKit rather than with `docker push`: the daemon's push
+      # assumes base's layers already exist in each variant's GHCR package,
+      # and GHCR rejects that ("unknown blob").
       - run: |
-          docker build -f sandbox/base/Dockerfile --build-arg "HARNESS_VERSION=$VERSION" -t "$PREFIX/base:$TAG" .
-          docker push "$PREFIX/base:$TAG"
+          docker buildx create --use
+          docker buildx build --push -f sandbox/base/Dockerfile --build-arg "HARNESS_VERSION=$VERSION" \
+            -t "$PREFIX/base:$TAG" .
           for dir in sandbox/variants/*/; do
             variant="$(basename "$dir")"
-            docker build -f "sandbox/variants/$variant/Dockerfile" \
+            docker buildx build --push -f "sandbox/variants/$variant/Dockerfile" \
               --build-arg "BASE_IMAGE=$PREFIX/base:$TAG" -t "$PREFIX/$variant:$TAG" .
-            docker push "$PREFIX/$variant:$TAG"
           done
 
   # Combine the two architectures into X.Y.Z and latest, and sign it.
