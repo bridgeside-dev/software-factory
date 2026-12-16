@@ -19,6 +19,9 @@ Usage: ./harnessw [command] [args...]
   doctor                       Check that the sandbox starts
   version                      Show the pinned sandbox
   pin [VERSION] [--variant N]  Pin another version (default: latest) or variant
+  prune                        Delete local copies of other sandbox versions
+  uninstall                    Remove harnessw, .harness/ and this repository's
+                               Claude sessions
 
 ANTHROPIC_API_KEY must be set.
 EOF
@@ -163,12 +166,31 @@ pin() {
   curl -fsSL "$INSTALL_URL" | sh -s -- --image "$IMAGE" --variant "$variant" --version "$version"
 }
 
+# prune: delete local copies of the sandbox images other than the pinned one.
+# A repository pinned to one of them pulls it again the next time it runs.
+prune() {
+  docker image ls --digests --format '{{.Repository}}@{{.Digest}}' "$IMAGE/*" | while read -r ref; do
+    case "$ref" in *@"<none>"|"$REF") continue ;; esac
+    docker image rm "$ref" >/dev/null && echo "harnessw: removed $ref"
+  done
+}
+
+# uninstall: remove what the installer added, and this repository's Claude
+# sessions. The dependency cache is shared with other repositories, so it stays.
+uninstall() {
+  docker volume rm "$SESSION_VOLUME" >/dev/null 2>&1 || true
+  rm -rf "$ROOT/.harness" "$ROOT/harnessw"
+  echo "harnessw: removed harnessw, .harness/ and the $SESSION_VOLUME volume; commit the change"
+}
+
 case "${1:-}" in
   help|-h|--help) usage ;;
   version) load_props; echo "$VARIANT $VERSION ($REF)" ;;
   pin) shift; load_props; pin "$@" ;;
   doctor) load_props; ensure_image; doctor ;;
   verify) load_props; ensure_image; verify ;;
+  prune) load_props; prune ;;
+  uninstall) uninstall ;;
   --) shift; load_props; ensure_image; run harness-claude "$@" ;;
   *) load_props; ensure_image; run harness-claude "$@" ;;
 esac

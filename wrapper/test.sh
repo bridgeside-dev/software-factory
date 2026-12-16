@@ -179,6 +179,14 @@ test_variant() {
   grep -qx cpus=2 .harness/wrapper.properties || fail "$v: pin dropped cpus="
 
   test_verify "$v"
+
+  # prune keeps the pinned image; uninstall removes the files and the session volume.
+  ./harnessw prune
+  docker image inspect "$PREFIX/$v@$digest" >/dev/null || fail "$v: prune removed the pinned image"
+  ./harnessw uninstall
+  test ! -e harnessw || fail "$v: uninstall left harnessw behind"
+  test ! -e .harness || fail "$v: uninstall left .harness/ behind"
+  [ -z "$(docker volume ls -q --filter name="harness-claude-sf-e2e-$v")" ] || fail "$v: uninstall left the session volume"
   cd "$SRC"
   echo "--- ok: $v"
 }

@@ -19,6 +19,8 @@ target-repo/
 | `./harnessw doctor` | Starts the sandbox without Claude, to check it works. |
 | `./harnessw version` | Shows the pinned variant, version and image. |
 | `./harnessw pin [VERSION] [--variant N]` | Pins another version (newer or older; default `latest`) or variant. |
+| `./harnessw prune` | Deletes local copies of sandbox versions other than the pinned one. |
+| `./harnessw uninstall` | Removes `harnessw`, `.harness/` and this repository's Claude sessions. Commit the result. |
 
 `ANTHROPIC_API_KEY` must be set.
 
