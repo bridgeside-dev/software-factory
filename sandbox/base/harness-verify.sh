@@ -1,31 +1,30 @@
 #!/usr/bin/env bash
-# Deterministic verification entry point, run by `./harnessw verify` in a fresh
-# sandbox on a clean copy of the committed HEAD. Runs .harness/verify if the
-# repository has one, otherwise the variant's default checks. The exit status
-# is the verdict.
-set -euo pipefail
+# Runs the checks for ./harnessw verify, in a fresh sandbox, on a clean copy
+# of the committed HEAD in /workspace. Each check is a script in
+# /usr/local/lib/harness/checks/, run in name order (base and variants add
+# their own). A check exits non-zero and says why if it fails; its output is
+# only shown then. Every check runs; the exit status is 1 if any failed.
+#
+# Checks that look at what changed read /harness/changes.diff and
+# /harness/changed-files: HEAD compared with its base branch (empty if none).
+set -uo pipefail
 
-# A normalised environment, so results don't depend on the host.
+# A fixed environment, so results don't depend on the machine.
 # SOURCE_DATE_EPOCH (the commit time) is set by harnessw.
 export TZ=UTC LANG=C.UTF-8 LC_ALL=C.UTF-8 CI=true
 umask 022
-cd /workspace
+cd /workspace || exit 1
 
-# Check the file's mode bits: `test -x` can report non-executable files as
-# executable on some bind mounts (e.g. Docker Desktop).
-has_exec_bit() { [ -f "$1" ] && [ -n "$(find "$1" -maxdepth 0 -perm -u+x)" ]; }
-
-repo_verify=.harness/verify
-variant_verify=/usr/local/lib/harness/verify-variant
-
-if [ -f "$repo_verify" ]; then
-  if has_exec_bit "$repo_verify"; then
-    exec "./$repo_verify"
+failed=0
+for check in /usr/local/lib/harness/checks/*.sh; do
+  name="$(basename "$check" .sh)"
+  name="${name#[0-9][0-9]-}"
+  if out="$("$check" 2>&1)"; then
+    echo "ok      $name"
+  else
+    echo "FAILED  $name"
+    printf '%s\n' "$out" | tail -n 60 | sed 's/^/        /'
+    failed=1
   fi
-  exec bash "$repo_verify"
-fi
-if [ -x "$variant_verify" ]; then
-  exec "$variant_verify"
-fi
-echo "harness-verify: nothing to verify: this variant has no default checks; add .harness/verify" >&2
-exit 2
+done
+exit "$failed"

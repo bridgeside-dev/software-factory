@@ -120,21 +120,47 @@ class E2eTest {
 JAVA
 }
 
+# expect_failed CHECK...: verify must fail, reporting each CHECK as FAILED.
+expect_failed() {
+  local out
+  if out="$(./harnessw verify 2>&1)"; then echo "$out"; fail "verify passed; expected $* to fail"; fi
+  for check in "$@"; do
+    grep -q "^FAILED  $check" <<<"$out" || { echo "$out"; fail "verify didn't report $check as FAILED"; }
+  done
+}
+
 test_verify() {
   local v="$1"
   if [ "$v" = java ]; then
     write_maven_project
     commit_all "maven project"
-    ./harnessw verify || fail "$v: verify failed on a passing Maven project"
-    sed -i.bak 's/"UTC"/"not-UTC"/' src/test/java/e2e/E2eTest.java && rm src/test/java/e2e/E2eTest.java.bak
-    commit_all "failing test"
-    refute ./harnessw verify
-    git -c user.name=e2e -c user.email=e2e@example.com revert --no-edit HEAD >/dev/null
+    ./harnessw verify || fail "$v: verify failed on a clean Maven project"
+
+    # A change that removes a test, adds a secret and edits the build fails all three checks.
+    git checkout -q -b weaken
+    sed -i.bak 's/@Test//' src/test/java/e2e/E2eTest.java && rm src/test/java/e2e/E2eTest.java.bak
+    printf 'token = ghp_%s\n' 0123456789abcdefABCDEF0123456789abcd > config.txt
+    sed -i.bak 's|<version>1</version>|<version>2</version>|' pom.xml && rm pom.xml.bak
+    commit_all "weaken"
+    expect_failed tests-not-weakened secrets protected-files
+    # After review, build changes can be allowed (the other checks still fail).
+    out="$(./harnessw verify --allow-build-changes 2>&1)" || true
+    grep -q '^ok      protected-files' <<<"$out" || { echo "$out"; fail "--allow-build-changes didn't allow the pom.xml change"; }
+    git checkout -q main
+
+    # A test that uses the network passes online but fails the offline second build.
+    git checkout -q -b network
+    sed -i.bak 's|assertEquals("UTC", java.util.TimeZone.getDefault().getID());|new java.net.URL("https://api.anthropic.com").openConnection().connect();|' \
+      src/test/java/e2e/E2eTest.java && rm src/test/java/e2e/E2eTest.java.bak
+    sed -i.bak 's|void runsInUtc() {|void runsInUtc() throws Exception {|' src/test/java/e2e/E2eTest.java && rm src/test/java/e2e/E2eTest.java.bak
+    commit_all "network test"
+    expect_failed build
+    git checkout -q main
   else
     commit_all "initial"
-    refute ./harnessw verify   # base has no default checks
+    expect_failed build   # base has no default build
   fi
-  # .harness/verify overrides the defaults and runs in the normalised environment.
+  # .harness/verify overrides the default build and runs in the fixed environment.
   # shellcheck disable=SC2016 # expanded in the sandbox
   echo 'test "$TZ" = UTC && test "$LANG" = C.UTF-8 && test -n "$SOURCE_DATE_EPOCH"' > .harness/verify
   commit_all "harness verify"
@@ -148,7 +174,7 @@ test_verify() {
 test_variant() {
   local v="$1" repo="$work/sf-e2e-$1" out digest
   echo "--- e2e: $v"
-  mkdir "$repo" && cd "$repo" && git init -q
+  mkdir "$repo" && cd "$repo" && git init -q -b main
 
   sh "$SRC/installer/install.sh" --image "$PREFIX" --variant "$v" --version "$TAG"
   test -x harnessw || fail "$v: harnessw not installed"

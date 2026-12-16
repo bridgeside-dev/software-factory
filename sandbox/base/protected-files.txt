@@ -1,0 +1,3 @@
+# Files that control how the code is built and checked. A change to any of
+# them fails ./harnessw verify unless run with --allow-build-changes.
+.github/*

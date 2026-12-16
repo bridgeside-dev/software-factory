@@ -27,7 +27,10 @@ jobs:
             sandbox/base/entrypoint.sh \
             sandbox/base/harness-claude.sh \
             sandbox/base/harness-verify.sh \
-            sandbox/variants/*/verify.sh \
+            sandbox/base/diff-lines.sh \
+            sandbox/base/checks/*.sh \
+            sandbox/variants/*/build.sh \
+            sandbox/variants/*/checks/*.sh \
             sandbox/base/firewall/init-firewall.sh \
             sandbox/variants/*/smoke-test.sh
 

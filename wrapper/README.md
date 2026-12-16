@@ -34,7 +34,17 @@ Set `CLAUDE_CODE_OAUTH_TOKEN` to use your Claude subscription (create it with `c
 
 `./harnessw verify` is the check to trust, locally and in CI. It copies the committed `HEAD` (no uncommitted, untracked or ignored files, no submodule contents) and runs the checks in a fresh container from the pinned image, with no agent and no API key. The environment is fixed: `TZ=UTC`, `LANG=C.UTF-8`, `SOURCE_DATE_EPOCH` set to the commit time.
 
-The checks are `.harness/verify` if the repository has one (run directly if executable, otherwise with `bash`). Otherwise the variant's defaults: for `java`, `mvn verify` or `gradle check` (or `./mvnw` / `./gradlew`), with no test retries. `base` has no defaults.
+It prints one line per check and fails if any fails:
+
+| Check | Fails when |
+|-------|------------|
+| `secrets` | the change adds something that looks like a key, token or password |
+| `protected-files` | the change touches build files, dependency locks or CI. Review them, then run `./harnessw verify --allow-build-changes` |
+| `pinned-dependencies` (java) | the Gradle/Maven wrapper has no checksum, Gradle dependencies have no `gradle/verification-metadata.xml` or lock files, or Maven uses SNAPSHOTs or version ranges |
+| `tests-not-weakened` (java) | the change removes `@Test`s or adds `@Disabled` / `@Ignore` |
+| `build` | the build or tests fail. For java: `mvn verify` or `gradle check` (or `./mvnw` / `./gradlew`), no test retries, run twice: then again from clean with the network off, so a build that needs the network fails. A repository's `.harness/verify` replaces this (run directly if executable, else with `bash`); `base` has no default build |
+
+"The change" is `HEAD` compared with where it branched from `origin/main` (or `main`); use `--base REF` for another branch. On `main` itself there's no change, so only `pinned-dependencies` and `build` have anything to check.
 
 ## Testing
 

@@ -14,8 +14,9 @@ Usage: ./harnessw [command] [args...]
 
   (no command)                 Run Claude Code in the sandbox; args go to claude
   -- [claude args...]          Same, for claude args that clash with these commands
-  verify                       Run the checks (build, tests) on the committed HEAD
-                               in a fresh sandbox; the exit status is the verdict
+  verify [--allow-build-changes] [--base REF]
+                               Run the checks on the committed HEAD in a fresh
+                               sandbox; the exit status is the verdict
   doctor                       Check that the sandbox starts
   version                      Show the pinned sandbox
   pin [VERSION] [--variant N]  Pin another version (default: latest) or variant
@@ -118,10 +119,26 @@ EOF
     "$@"
 }
 
-# verify: run the checks on a clean copy of the committed HEAD in a fresh
-# sandbox: no agent, no Claude state, no API key. The exit status is the verdict.
+# verify [--base REF] [--allow-build-changes]: run the checks on a clean copy
+# of the committed HEAD in a fresh sandbox: no agent, no Claude state, no API
+# key. Checks that look at what changed compare HEAD with REF (default:
+# origin/main, else main). The exit status is the verdict.
 verify() {
+  base=""
+  allow=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --base) [ $# -ge 2 ] || die "--base needs a value"; base="$2"; shift 2 ;;
+      --allow-build-changes) allow=1; shift ;;
+      *) die "unknown verify option: $1" ;;
+    esac
+  done
   commit="$(git -C "$ROOT" rev-parse --verify --quiet HEAD)" || die "nothing to verify: no commits"
+  if [ -z "$base" ]; then
+    for ref in origin/main main; do
+      if git -C "$ROOT" rev-parse --verify --quiet "$ref" >/dev/null; then base="$ref"; break; fi
+    done
+  fi
   if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
     echo "harnessw: verifying HEAD; uncommitted changes are not included" >&2
   fi
@@ -129,14 +146,26 @@ verify() {
     echo "harnessw: submodule contents are not included" >&2
   fi
 
+  # A clean copy of HEAD, and what changed since it left the base branch.
   dir="$(mktemp -d "${TMPDIR:-/tmp}/harness-verify.XXXXXX")"
   trap 'rm -rf "$dir"' EXIT
   trap 'exit 130' INT TERM
-  git -C "$ROOT" archive "$commit" | tar -x -C "$dir"
+  mkdir "$dir/workspace" "$dir/changes"
+  git -C "$ROOT" archive "$commit" | tar -x -C "$dir/workspace"
+  : > "$dir/changes/changes.diff"
+  : > "$dir/changes/changed-files"
+  if [ -n "$base" ]; then
+    since="$(git -C "$ROOT" merge-base "$base" "$commit")" || die "can't compare with $base"
+    git -C "$ROOT" diff --no-color "$since" "$commit" > "$dir/changes/changes.diff"
+    git -C "$ROOT" diff --name-only "$since" "$commit" > "$dir/changes/changed-files"
+  else
+    echo "harnessw: no main branch, so checks that compare with it see no changes (use --base REF)" >&2
+  fi
 
   # shellcheck disable=SC2046 # common_opts is word-split on purpose
-  if docker run $(common_opts) -v "$dir:/workspace" -w /workspace \
+  if docker run $(common_opts) -v "$dir/workspace:/workspace" -w /workspace -v "$dir/changes:/harness:ro" \
       -e "SOURCE_DATE_EPOCH=$(git -C "$ROOT" log -1 --format=%ct "$commit")" \
+      -e "HARNESS_ALLOW_BUILD_CHANGES=$allow" \
       "$REF" harness-verify </dev/null; then
     echo "harnessw: verify passed ($commit)" >&2
   else
@@ -192,7 +221,7 @@ case "${1:-}" in
   version) load_props; echo "$VARIANT $VERSION ($REF)" ;;
   pin) shift; load_props; pin "$@" ;;
   doctor) load_props; ensure_image; doctor ;;
-  verify) load_props; ensure_image; verify ;;
+  verify) shift; load_props; ensure_image; verify "$@" ;;
   prune) load_props; prune ;;
   uninstall) uninstall ;;
   --) shift; load_props; ensure_image; run harness-claude "$@" ;;

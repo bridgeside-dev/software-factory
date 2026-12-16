@@ -1,0 +1,12 @@
+# Java build files and dependency pins.
+*pom.xml
+*build.gradle
+*build.gradle.kts
+*settings.gradle
+*settings.gradle.kts
+*gradle.properties
+*gradle.lockfile
+gradle/*
+.mvn/*
+mvnw
+gradlew
