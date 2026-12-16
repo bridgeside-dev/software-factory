@@ -37,7 +37,7 @@ Every request is logged to `/var/log/harness/proxy.log` inside the container. Re
 
 ## Adding a variant
 
-Create `variants/<name>/` with a `Dockerfile` (`ARG BASE_IMAGE` / `FROM ${BASE_IMAGE}`) that installs pinned tools and points their caches at `/cache`, and an `allowed-domains.txt`. Optionally add `build.sh` (the default build check for `./harnessw verify`), `checks/*.sh` (extra checks), `protected-files.txt` (build files a change shouldn't touch unreviewed) and `smoke-test.sh`. Put Claude's guidance for it in `config/variants/<name>.md`. Tests and releases pick up new variants automatically.
+Create `variants/<name>/` with a `Dockerfile` (`ARG BASE_IMAGE` / `FROM ${BASE_IMAGE}`) that installs pinned tools and points their caches at `/cache`, and an `allowed-domains.txt`. Optionally add `build.sh` (the default build check for `./harnessw verify`), `setup.sh` (run by the installer to pin the project's dependencies), `checks/*.sh` (extra checks), `protected-files.txt` (build files a change shouldn't touch unreviewed) and `smoke-test.sh`. Put Claude's guidance for it in `config/variants/<name>.md`. Tests and releases pick up new variants automatically.
 
 ## Testing
 

@@ -102,6 +102,17 @@ EOF
   printf 'image=%s\nvariant=%s\nversion=%s\ndigest=%s\n' "$image" "$variant" "$resolved_version" "$digest" >> "$props.tmp"
   mv "$props.tmp" "$props"
 
+  # Let the variant pin the project's build tool and dependencies where they
+  # aren't yet (for java: wrapper checksums, Gradle verification metadata), so
+  # ./harnessw verify passes. It runs in the sandbox, like a session.
+  linux=""
+  if [ "$(uname -s)" = Linux ]; then linux="-e HARNESS_UID=$(id -u) -e HARNESS_GID=$(id -g)"; fi
+  # shellcheck disable=SC2086 # $linux is word-split on purpose
+  docker run --rm --cap-add=NET_ADMIN --cap-add=NET_RAW --security-opt=no-new-privileges $linux \
+      -v "harness-cache-$variant:/cache" -v "$root:/workspace" -w /workspace "$ref" \
+      bash -c 'if [ -x /usr/local/lib/harness/setup ]; then exec /usr/local/lib/harness/setup; fi' >&2 \
+    || say "warning: couldn't pin the project's dependencies; ./harnessw verify will say what's missing"
+
   if [ ! -f "$root/.harness/allowed-domains.txt" ]; then
     cat > "$root/.harness/allowed-domains.txt" <<'EOF'
 # Extra domains this repository's sandbox may reach, one per line.

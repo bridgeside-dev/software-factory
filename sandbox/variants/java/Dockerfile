@@ -46,6 +46,7 @@ RUN set -eu; \
 COPY sandbox/variants/java/allowed-domains.txt /etc/harness/allowed-domains.d/50-java.txt
 COPY config/variants/java.md                   /etc/harness/claude.d/50-java.md
 COPY sandbox/variants/java/build.sh            /usr/local/lib/harness/build-default
+COPY sandbox/variants/java/setup.sh            /usr/local/lib/harness/setup
 COPY sandbox/variants/java/checks/             /usr/local/lib/harness/checks/
 COPY sandbox/variants/java/protected-files.txt /etc/harness/protected-files.d/50-java.txt
 COPY sandbox/variants/java/maven-settings.xml  /etc/harness/maven/settings.xml

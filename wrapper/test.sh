@@ -225,6 +225,33 @@ test_variant() {
   echo "--- ok: $v"
 }
 
+# Installing into an unpinned Gradle project pins it, so verify passes.
+test_gradle_setup() {
+  local repo="$work/sf-e2e-gradle"
+  echo "--- e2e: java setup on a Gradle project"
+  mkdir -p "$repo/src/test/java/e2e" && cd "$repo" && git init -q -b main
+  echo 'rootProject.name = "hello"' > settings.gradle.kts
+  cat > build.gradle.kts <<'GRADLE'
+plugins { java }
+repositories { mavenCentral() }
+dependencies {
+  testImplementation(platform("org.junit:junit-bom:6.1.3"))
+  testImplementation("org.junit.jupiter:junit-jupiter")
+  testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+tasks.test { useJUnitPlatform() }
+GRADLE
+  cat > src/test/java/e2e/HelloTest.java <<'JAVA'
+package e2e;
+class HelloTest { @org.junit.jupiter.api.Test void runs() {} }
+JAVA
+  sh "$SRC/installer/install.sh" --image "$PREFIX" --variant java --version "$TAG"
+  test -f gradle/verification-metadata.xml || fail "install didn't pin the Gradle dependencies"
+  ./harnessw verify --allow-build-changes || fail "verify failed on a Gradle project the installer pinned"
+  cd "$SRC"
+  echo "--- ok: java setup on a Gradle project"
+}
+
 echo "--- starting a local registry"
 docker rm -f "$REGISTRY" >/dev/null 2>&1 || true
 docker run -d --name "$REGISTRY" -p 127.0.0.1:5064:5000 "$REGISTRY_IMAGE" >/dev/null
@@ -238,4 +265,5 @@ for v in "${variants[@]}"; do
 done
 
 for v in "${variants[@]}"; do test_variant "$v"; done
+test_gradle_setup
 echo "All end-to-end tests passed."

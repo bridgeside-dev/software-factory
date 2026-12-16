@@ -30,6 +30,7 @@ jobs:
             sandbox/base/diff-lines.sh \
             sandbox/base/checks/*.sh \
             sandbox/variants/*/build.sh \
+            sandbox/variants/*/setup.sh \
             sandbox/variants/*/checks/*.sh \
             sandbox/base/firewall/init-firewall.sh \
             sandbox/variants/*/smoke-test.sh
