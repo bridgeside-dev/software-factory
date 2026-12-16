@@ -15,6 +15,9 @@
 # downloaded, so a truncated download can't run partially.
 set -eu
 
+# Don't let Docker add its own hints ("What's next: ...") to our output.
+export DOCKER_CLI_HINTS=false
+
 OFFICIAL_IMAGE=ghcr.io/bridgeside-dev/software-factory
 SIGNER_REPO=bridgeside-dev/software-factory
 # Releases are built by publish-sandbox.yml from vX.Y.Z tags. This is the

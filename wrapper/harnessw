@@ -6,6 +6,9 @@
 # Source: https://github.com/bridgeside-dev/software-factory
 set -eu
 
+# Don't let Docker add its own hints ("What's next: ...") to our output.
+export DOCKER_CLI_HINTS=false
+
 INSTALL_URL="${HARNESS_INSTALL_URL:-https://raw.githubusercontent.com/bridgeside-dev/software-factory/main/installer/install.sh}"
 
 usage() {
