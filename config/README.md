@@ -12,4 +12,4 @@ At startup the entrypoint joins `/etc/harness/claude.d/*.md` into the managed `/
 
 ## Authentication
 
-No credentials are stored in the image. `harnessw` passes `ANTHROPIC_API_KEY` from the host environment into the container.
+No credentials are stored in the image. `harnessw` passes `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` from the host environment into the container.

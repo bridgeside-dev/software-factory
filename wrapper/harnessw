@@ -23,7 +23,8 @@ Usage: ./harnessw [command] [args...]
   uninstall                    Remove harnessw, .harness/ and this repository's
                                Claude sessions
 
-ANTHROPIC_API_KEY must be set.
+Set CLAUDE_CODE_OAUTH_TOKEN (your Claude subscription; create it with
+`claude setup-token`) or ANTHROPIC_API_KEY (pay-as-you-go API usage).
 EOF
 }
 
@@ -72,7 +73,8 @@ common_opts() {
 
 # run CMD...: run CMD (Claude) interactively in the sandbox, on the repository.
 run() {
-  [ -n "${ANTHROPIC_API_KEY:-}" ] || die "ANTHROPIC_API_KEY is not set"
+  [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}${ANTHROPIC_API_KEY:-}" ] \
+    || die "set CLAUDE_CODE_OAUTH_TOKEN (from 'claude setup-token') or ANTHROPIC_API_KEY"
   set -- "$REF" "$@"
 
   # Git runs code from .git/hooks and .git/config on your machine (hooks on
@@ -109,7 +111,7 @@ EOF
   exec docker run -i $(common_opts) \
     -v "$ROOT:/workspace" -w /workspace \
     -v "$SESSION_VOLUME:/home/agent/.claude" \
-    -e ANTHROPIC_API_KEY -e TERM -e COLORTERM -e "HARNESSW_CMD=$0" \
+    -e CLAUDE_CODE_OAUTH_TOKEN -e ANTHROPIC_API_KEY -e TERM -e COLORTERM -e "HARNESSW_CMD=$0" \
     "$@"
 }
 
@@ -144,7 +146,6 @@ verify() {
 # doctor: start the sandbox without Claude. The entrypoint sets up and checks
 # the firewall (with this repository's allowlist) and fails if anything is wrong.
 doctor() {
-  [ -n "${ANTHROPIC_API_KEY:-}" ] || die "ANTHROPIC_API_KEY is not set"
   # shellcheck disable=SC2046 # common_opts is word-split on purpose
   docker run $(common_opts) -v "$ROOT:/workspace:ro" "$REF" true || die "the sandbox failed to start"
   echo "harnessw: ok: $VARIANT $VERSION ($REF)"

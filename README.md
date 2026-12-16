@@ -14,7 +14,7 @@ From the repository you want to work on (needs Docker Desktop):
 curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/main/installer/install.sh | sh -s -- --variant java
 git add harnessw .harness && git commit -m "Add software-factory sandbox"
 
-export ANTHROPIC_API_KEY=sk-ant-...
+export CLAUDE_CODE_OAUTH_TOKEN=...   # from `claude setup-token` (Claude subscription), or set ANTHROPIC_API_KEY
 ./harnessw            # Claude in the sandbox
 ./harnessw verify     # run the checks on HEAD; the exit status is the verdict
 ```

@@ -163,6 +163,9 @@ test_variant() {
 
   out="$(./harnessw -- --version 2>&1)" || { echo "$out"; fail "$v: launch failed"; }
   grep -q '(Claude Code)' <<<"$out" || { echo "$out"; fail "$v: launch didn't run Claude Code"; }
+  # A subscription token works instead of an API key.
+  ANTHROPIC_API_KEY='' CLAUDE_CODE_OAUTH_TOKEN=e2e-dummy ./harnessw -- --version >/dev/null \
+    || fail "$v: launch with CLAUDE_CODE_OAUTH_TOKEN failed"
 
   PATH="$work/shim:$PATH" TEST_CMD="$SANDBOX_CHECKS" ./harnessw || fail "$v: in-sandbox checks failed"
   test -f e2e-owned.txt || fail "$v: file written in the sandbox is missing"

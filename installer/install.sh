@@ -112,7 +112,7 @@ EOF
   say ""
   say "Installed harnessw: $variant $resolved_version"
   say "Next: git add harnessw .harness && git commit -m 'Add software-factory sandbox'"
-  say "Then: export ANTHROPIC_API_KEY=... && ./harnessw"
+  say "Then: export CLAUDE_CODE_OAUTH_TOKEN=... (from: claude setup-token) && ./harnessw"
 }
 
 main "$@"

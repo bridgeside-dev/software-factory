@@ -22,7 +22,7 @@ target-repo/
 | `./harnessw prune` | Deletes local copies of sandbox versions other than the pinned one. |
 | `./harnessw uninstall` | Removes `harnessw`, `.harness/` and this repository's Claude sessions. Commit the result. |
 
-`ANTHROPIC_API_KEY` must be set.
+Set `CLAUDE_CODE_OAUTH_TOKEN` to use your Claude subscription (create it with `claude setup-token`), or `ANTHROPIC_API_KEY` for pay-as-you-go API usage. If both are set, Claude Code uses the API key.
 
 ## What a session gets
 
