@@ -12,7 +12,6 @@ FROM ${OS_IMAGE}
 
 ARG CLAUDE_CODE_VERSION=2.1.345
 ARG HARNESS_VERSION=dev
-ARG TARGETARCH
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
@@ -24,10 +23,10 @@ RUN apt-get update \
 # Claude Code: download the pinned native binary and verify it against the
 # checksum in Anthropic's release manifest.
 RUN set -eu; \
-    case "${TARGETARCH}" in \
-      amd64) platform=linux-x64 ;; \
-      arm64) platform=linux-arm64 ;; \
-      *) echo "unsupported arch: ${TARGETARCH}" >&2; exit 1 ;; \
+    case "$(uname -m)" in \
+      x86_64) platform=linux-x64 ;; \
+      aarch64) platform=linux-arm64 ;; \
+      *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;; \
     esac; \
     base="https://downloads.claude.ai/claude-code-releases/${CLAUDE_CODE_VERSION}"; \
     checksum="$(curl -fsSL "${base}/manifest.json" | jq -er --arg p "${platform}" '.platforms[$p].checksum')"; \
