@@ -6,6 +6,8 @@ mvn -v
 gradle --version --quiet >/dev/null
 test -w /cache
 curl -sS --max-time 10 -o /dev/null https://repo.maven.apache.org/maven2/
+# ./gradlew's download of a Gradle distribution, following its redirects.
+curl -fsIL --max-time 30 -o /dev/null https://services.gradle.org/distributions/gradle-9.9.4-bin.zip
 
 # Dependency resolution through the egress proxy, with an empty local repo.
 tmp="$(mktemp -d)"

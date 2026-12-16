@@ -29,7 +29,7 @@ smoke_test() {
   local ws
   ws="$(mktemp -d)"
   mkdir "$ws/.harness"
-  printf '# test\n*.github.com\n' > "$ws/.harness/allowed-domains.txt"
+  printf '# test\n*.githubusercontent.com\n' > "$ws/.harness/allowed-domains.txt"
   # shellcheck disable=SC2016 # the script is expanded inside the sandbox
   run -v "$ws:/workspace:ro" "$image" bash -euc '
     # set -e ignores negated commands ("! cmd"), so use refute for expected failures.
@@ -42,8 +42,8 @@ smoke_test() {
     c() { curl -sS --max-time 10 -o /dev/null "$@" 2>/dev/null; }
     # allowed through the proxy, blocked ones are refused and logged
     c https://api.anthropic.com
-    c https://api.github.com                    # *.github.com
-    refute c https://github.com                      # wildcard excludes the apex
+    c https://raw.githubusercontent.com         # *.githubusercontent.com
+    refute c https://githubusercontent.com           # wildcard excludes the apex
     refute c https://example.com
     # plain HTTP gets a 403 response from the proxy (curl treats any response as success)
     test "$(curl -sS --max-time 10 -o /dev/null -w "%{http_code}" http://example.com)" = 403

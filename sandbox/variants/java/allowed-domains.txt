@@ -4,8 +4,12 @@
 repo.maven.apache.org
 repo1.maven.org
 
-# Gradle distributions (./gradlew) and plugin portal
-services.gradle.org
-downloads.gradle.org
+# Gradle plugin portal
 plugins.gradle.org
 plugins-artifacts.gradle.org
+
+# Gradle distributions for ./gradlew: services.gradle.org redirects to
+# GitHub releases.
+services.gradle.org
+github.com
+release-assets.githubusercontent.com

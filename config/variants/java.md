@@ -5,7 +5,7 @@
 - Prefer the repository's own wrapper (`./mvnw`, `./gradlew`) when present.
 - Dependency caches live in `/cache` (`/cache/m2`, `/cache/gradle`) and persist
   between sessions.
-- Only Maven Central and the Gradle plugin portal are allowlisted. Other
+- Only Maven Central, the Gradle plugin portal and Gradle's downloads (via GitHub) are allowlisted. Other
   repositories must be added to `.harness/allowed-domains.txt`.
 - `./harnessw verify` must pass: keep dependencies pinned (Gradle:
   `gradle/verification-metadata.xml` or lock files; Maven: no SNAPSHOTs or
