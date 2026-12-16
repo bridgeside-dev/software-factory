@@ -52,7 +52,10 @@ load_props() {
 # checks the content: a moved tag or a tampered registry can't change what runs.
 ensure_image() {
   docker info >/dev/null 2>&1 || die "cannot reach Docker; is Docker Desktop running?"
-  docker image inspect "$REF" >/dev/null 2>&1 || docker pull "$REF" >&2 || die "failed to pull $REF"
+  if ! docker image inspect "$REF" >/dev/null 2>&1; then
+    echo "harnessw: downloading the $VARIANT $VERSION sandbox (first run only)" >&2
+    docker pull -q "$REF" >/dev/null 2>&1 || die "failed to download $REF"
+  fi
 }
 
 # Docker options for every sandbox run: the capabilities the entrypoint needs

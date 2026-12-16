@@ -26,7 +26,6 @@ iptables -S OUTPUT >/dev/null 2>&1 \
 # --- Allowlist: one anchored regex per entry, for tinyproxy's filter -----------
 label='[a-z0-9]([a-z0-9-]*[a-z0-9])?'
 mkdir -p "$(dirname "$PROXY_FILTER")"
-count=0
 : > "$PROXY_FILTER"
 for f in /etc/harness/allowed-domains.d/*.txt /workspace/.harness/allowed-domains.txt; do
   [ -f "$f" ] || continue
@@ -42,7 +41,6 @@ for f in /etc/harness/allowed-domains.d/*.txt /workspace/.harness/allowed-domain
     else
       printf '^%s$\n' "${name//./\\.}" >> "$PROXY_FILTER"
     fi
-    count=$((count + 1))
   done < "$f"
 done
 chmod 0644 "$PROXY_FILTER"
@@ -101,4 +99,3 @@ agent_curl https://api.anthropic.com || die "https://api.anthropic.com is not re
 ! agent_curl https://example.com || die "https://example.com is reachable through the proxy"
 ! agent_curl --noproxy '*' https://example.com || die "https://example.com is reachable without the proxy"
 
-echo "firewall: enabled (egress proxy, $count allowed domains)" >&2

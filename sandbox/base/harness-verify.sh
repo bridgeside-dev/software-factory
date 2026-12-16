@@ -19,14 +19,12 @@ repo_verify=.harness/verify
 variant_verify=/usr/local/lib/harness/verify-variant
 
 if [ -f "$repo_verify" ]; then
-  echo "harness-verify: running $repo_verify"
   if has_exec_bit "$repo_verify"; then
     exec "./$repo_verify"
   fi
   exec bash "$repo_verify"
 fi
 if [ -x "$variant_verify" ]; then
-  echo "harness-verify: running the default checks"
   exec "$variant_verify"
 fi
 echo "harness-verify: nothing to verify: this variant has no default checks; add .harness/verify" >&2

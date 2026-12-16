@@ -159,7 +159,7 @@ test_variant() {
   grep -q "$v .*@$digest" <<<"$out" || fail "$v: version printed '$out'"
 
   out="$(./harnessw doctor 2>&1)" || { echo "$out"; fail "$v: doctor failed"; }
-  grep -q 'firewall: enabled' <<<"$out" || { echo "$out"; fail "$v: doctor didn't start the firewall"; }
+  grep -q 'harnessw: ok' <<<"$out" || { echo "$out"; fail "$v: doctor didn't report ok"; }
 
   out="$(./harnessw -- --version 2>&1)" || { echo "$out"; fail "$v: launch failed"; }
   grep -q '(Claude Code)' <<<"$out" || { echo "$out"; fail "$v: launch didn't run Claude Code"; }

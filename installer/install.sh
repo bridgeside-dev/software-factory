@@ -25,17 +25,18 @@ say() { printf '%s\n' "$*" >&2; }
 die() { printf 'install: %s\n' "$*" >&2; exit 1; }
 
 # verify REF: check the build provenance of REF (image@digest). Returns 0 if
-# verified, 1 if verification failed, 2 if there's no tool to check it with.
+# verified, 1 if verification failed (its output is shown), 2 if there's no
+# tool to check it with.
 verify() {
   if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    gh attestation verify "oci://$1" --repo "$SIGNER_REPO" --cert-identity-regex "$SIGNER_IDENTITY" >&2 || return 1
+    out="$(gh attestation verify "oci://$1" --repo "$SIGNER_REPO" --cert-identity-regex "$SIGNER_IDENTITY" 2>&1)"
   elif command -v cosign >/dev/null 2>&1; then
-    cosign verify-attestation --new-bundle-format=true --type slsaprovenance1 \
+    out="$(cosign verify-attestation --new-bundle-format=true --type slsaprovenance1 \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-      --certificate-identity-regexp "$SIGNER_IDENTITY" "$1" >/dev/null || return 1
+      --certificate-identity-regexp "$SIGNER_IDENTITY" "$1" 2>&1)"
   else
     return 2
-  fi
+  fi || { printf '%s\n' "$out" >&2; return 1; }
 }
 
 main() {
@@ -54,28 +55,25 @@ main() {
   root="$(git rev-parse --show-toplevel 2>/dev/null)" || die "run this from inside a git repository"
   docker info >/dev/null 2>&1 || die "cannot reach Docker; is Docker Desktop running?"
 
-  say "Resolving $image/$variant:$version ..."
-  digest="$(docker buildx imagetools inspect "$image/$variant:$version" --format '{{.Manifest.Digest}}')" \
+  digest="$(docker buildx imagetools inspect "$image/$variant:$version" --format '{{.Manifest.Digest}}' 2>/dev/null)" \
     || die "could not find $image/$variant:$version"
   ref="$image/$variant@$digest"
 
   # Only the official images are signed.
   if [ "$image" = "$OFFICIAL_IMAGE" ]; then
-    say "Verifying provenance of $ref ..."
     if verify "$ref"; then result=0; else result=$?; fi
   else
     result=2
   fi
   case "$result" in
-    0) say "  verified" ;;
-    1) die "provenance verification FAILED for $ref" ;;
+    0) ;;
+    1) die "the image's signature check FAILED; not pinning $ref" ;;
     *)
-      [ "${HARNESS_REQUIRE_SIGNATURE:-0}" != 1 ] || die "cannot verify $ref (HARNESS_REQUIRE_SIGNATURE=1); install cosign or log in to gh"
-      say "WARNING: pinning $ref without verifying it (install cosign or log in to gh)" ;;
+      [ "${HARNESS_REQUIRE_SIGNATURE:-0}" != 1 ] || die "can't check the image's signature (HARNESS_REQUIRE_SIGNATURE=1); install cosign or log in to gh"
+      say "warning: the image's signature wasn't checked (install cosign or log in to gh to check it)" ;;
   esac
 
-  say "Pulling $ref ..."
-  docker pull -q "$ref" >/dev/null || die "failed to pull $ref"
+  docker pull -q "$ref" >/dev/null 2>&1 || die "failed to download $ref"
   resolved_version="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$ref")"
 
   # Copy harnessw out of the pinned image without running it, so the wrapper
@@ -109,10 +107,7 @@ EOF
 EOF
   fi
 
-  say ""
-  say "Installed harnessw: $variant $resolved_version"
-  say "Next: git add harnessw .harness && git commit -m 'Add software-factory sandbox'"
-  say "Then: export CLAUDE_CODE_OAUTH_TOKEN=... (from: claude setup-token) && ./harnessw"
+  say "harnessw: pinned $variant $resolved_version (commit harnessw and .harness/)"
 }
 
 main "$@"
