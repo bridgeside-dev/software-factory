@@ -148,6 +148,27 @@ test_verify() {
     grep -q '^ok      protected-files' <<<"$out" || { echo "$out"; fail "--allow-build-changes didn't allow the pom.xml change"; }
     git checkout -q main
 
+    # PMD findings, and suppressing them, fail static analysis; a repository's own
+    # check (.harness/checks/) runs too.
+    git checkout -q -b lint
+    mkdir -p src/main/java/e2e
+    cat > src/main/java/e2e/Bad.java <<'JAVA'
+package e2e;
+
+public class Bad {
+  public boolean same(String a, String b) {
+    try { Integer.parseInt(a); } catch (NumberFormatException e) { }
+    return a == b; // NOPMD
+  }
+}
+JAVA
+    mkdir -p .harness/checks
+    printf '%s\n' '! grep -rn TODO src' > .harness/checks/no-todo.sh
+    echo '// TODO' >> src/main/java/e2e/Bad.java
+    commit_all "lint"
+    expect_failed static-analysis "repo: no-todo"
+    git checkout -q main
+
     # A test that uses the network passes online but fails the offline second build.
     git checkout -q -b network
     sed -i.bak 's|assertEquals("UTC", java.util.TimeZone.getDefault().getID());|new java.net.URL("https://api.anthropic.com").openConnection().connect();|' \

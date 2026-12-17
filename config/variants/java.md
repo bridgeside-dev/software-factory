@@ -15,3 +15,5 @@
   create it, and update it after adding or changing dependencies, with
   `./gradlew --write-verification-metadata sha256 check`. Maven: no SNAPSHOT
   dependencies or version ranges.
+- PMD checks the Java files you change: fix its findings, don't suppress them
+  (`NOPMD` or `@SuppressWarnings("PMD...")` fail verification).

@@ -42,7 +42,10 @@ It prints one line per check and fails if any fails:
 | `protected-files` | the change touches build files, dependency locks or CI. Review them, then run `./harnessw verify --allow-build-changes` |
 | `pinned-dependencies` (java) | the Gradle/Maven wrapper has no checksum, Gradle dependencies have no `gradle/verification-metadata.xml` or lock files, or Maven uses SNAPSHOTs or version ranges |
 | `tests-not-weakened` (java) | the change removes `@Test`s or adds `@Disabled` / `@Ignore` |
+| `static-analysis` (java) | PMD finds problems (bug-prone code, security, performance, complexity) in the Java files the change touches, or the change adds PMD suppressions (`NOPMD`, `@SuppressWarnings("PMD...")`) |
 | `build` | the build or tests fail. For java: `mvn verify` or `gradle check` (or `./mvnw` / `./gradlew`), no test retries, run twice: then again from clean with the network off, so a build that needs the network fails. A repository's `.harness/verify` replaces this (run directly if executable, else with `bash`); `base` has no default build |
+
+A repository can add to these, but not weaken them: its own PMD rules in `.harness/pmd/*.xml` are applied on top of the harness's, and its own checks in `.harness/checks/*.sh` (exit non-zero to fail; run with `bash`) run after the built-in ones, reported as `repo: <name>`. Changes to these files count as build changes.
 
 "The change" is the working tree compared with where your branch left `origin/main` (or `main`); use `--base REF` for another branch. On `main` itself there's no change, so only `pinned-dependencies` and `build` have anything to check.
 

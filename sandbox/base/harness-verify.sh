@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs the checks for ./harnessw verify, in a fresh sandbox, on a copy of the
-# repository's working tree in /workspace. Each check is a script in
-# /usr/local/lib/harness/checks/, run in name order (base and variants add
-# their own). A check exits non-zero and says why if it fails; its output is
+# repository's working tree in /workspace. Each check is a script: first the
+# harness's in /usr/local/lib/harness/checks/ (base and variants add their
+# own), then the repository's own in .harness/checks/, each in name order. A check exits non-zero and says why if it fails; its output is
 # only shown then. Every check runs; the exit status is 1 if any failed.
 #
 # Checks that look at what changed read /harness/changes.diff and
@@ -17,10 +17,13 @@ umask 022
 cd /workspace || exit 1
 
 failed=0
-for check in /usr/local/lib/harness/checks/*.sh; do
+for check in /usr/local/lib/harness/checks/*.sh .harness/checks/*.sh; do
+  if [ ! -f "$check" ]; then continue; fi
   name="$(basename "$check" .sh)"
   name="${name#[0-9][0-9]-}"
-  if out="$("$check" 2>&1)"; then
+  if [[ "$check" == .harness/* ]]; then name="repo: $name"; fi
+  # Run with bash: a repository's check may not have its executable bit set.
+  if out="$(bash "$check" 2>&1)"; then
     echo "ok      $name"
   else
     echo "FAILED  $name"

@@ -17,12 +17,14 @@ FROM ${BASE_IMAGE}
 ARG MAVEN_VERSION=3.9.16
 ARG MAVEN_SHA512=831a8591fe20c8243b1dbe7d71e3244f31d1665b0804b2e825e38cbbe5ce0cafb8338851f90780735568773e0a6cd07bbec107cda0b896b008b861075358b6f6
 ARG GRADLE_VERSION=9.9.4
+ARG PMD_VERSION=7.30.0
+ARG PMD_SHA256=14fbf34dbcb51e895e27c33898cd6d7e9d028b1cc22ae23a5e8b100f7538446e
 ARG GRADLE_SHA256=b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b
 
 ENV JAVA_HOME=/opt/java/openjdk \
     MAVEN_HOME=/opt/maven \
     GRADLE_HOME=/opt/gradle
-ENV PATH=${JAVA_HOME}/bin:${MAVEN_HOME}/bin:${GRADLE_HOME}/bin:${PATH}
+ENV PATH=${JAVA_HOME}/bin:${MAVEN_HOME}/bin:${GRADLE_HOME}/bin:/opt/pmd/bin:${PATH}
 
 COPY --from=jdk /opt/java/openjdk /opt/java/openjdk
 
@@ -39,8 +41,13 @@ RUN set -eu; \
     echo "${GRADLE_SHA256}  $tmp/gradle.zip" | sha256sum -c -; \
     unzip -q "$tmp/gradle.zip" -d "$tmp"; \
     mv "$tmp/gradle-${GRADLE_VERSION}" "${GRADLE_HOME}"; \
+    curl -fsSL -o "$tmp/pmd.zip" \
+      "https://github.com/pmd/pmd/releases/download/pmd_releases/${PMD_VERSION}/pmd-dist-${PMD_VERSION}-bin.zip"; \
+    echo "${PMD_SHA256}  $tmp/pmd.zip" | sha256sum -c -; \
+    unzip -q "$tmp/pmd.zip" -d "$tmp"; \
+    mv "$tmp/pmd-bin-${PMD_VERSION}" /opt/pmd; \
     rm -rf "$tmp"; \
-    java -version; mvn -v; gradle --version; \
+    java -version; mvn -v; gradle --version; pmd --version; \
     rm -rf /root/.m2 /root/.gradle
 
 COPY sandbox/variants/java/allowed-domains.txt /etc/harness/allowed-domains.d/50-java.txt
@@ -48,6 +55,7 @@ COPY config/variants/java.md                   /etc/harness/claude.d/50-java.md
 COPY sandbox/variants/java/build.sh            /usr/local/lib/harness/build-default
 COPY sandbox/variants/java/setup.sh            /usr/local/lib/harness/setup
 COPY sandbox/variants/java/checks/             /usr/local/lib/harness/checks/
+COPY sandbox/variants/java/pmd.xml             /etc/harness/pmd/harness.xml
 COPY sandbox/variants/java/protected-files.txt /etc/harness/protected-files.d/50-java.txt
 COPY sandbox/variants/java/maven-settings.xml  /etc/harness/maven/settings.xml
 
