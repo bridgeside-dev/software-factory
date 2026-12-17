@@ -11,3 +11,6 @@ You are running inside the software-factory sandbox container.
   `/var/log/harness/proxy.log`. Don't try to work around the firewall. Tell the
   user which domain is needed; they can add it to `.harness/allowed-domains.txt`.
 - `/cache` is a persistent volume for package-manager caches.
+- Hooks enforce quality: build files, dependency pins, CI and `.harness/`
+  can't be edited (ask the user); edited files are linted; and you can't
+  finish until the `./harnessw verify` checks pass. Fix what they report.

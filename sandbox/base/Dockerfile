@@ -75,6 +75,8 @@ COPY sandbox/base/entrypoint.sh                  /usr/local/bin/harness-entrypoi
 COPY sandbox/base/harness-claude.sh              /usr/local/bin/harness-claude
 COPY sandbox/base/harness-verify.sh              /usr/local/bin/harness-verify
 COPY sandbox/base/diff-lines.sh                  /usr/local/lib/harness/diff-lines
+COPY sandbox/base/is-protected.sh                /usr/local/lib/harness/is-protected
+COPY sandbox/base/hooks/                         /usr/local/lib/harness/hooks/
 COPY sandbox/base/checks/                        /usr/local/lib/harness/checks/
 COPY sandbox/base/protected-files.txt            /etc/harness/protected-files.d/00-base.txt
 # The wrapper ships inside the image so installs and pins copy the exact

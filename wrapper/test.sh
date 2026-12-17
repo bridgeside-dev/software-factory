@@ -69,6 +69,15 @@ refute git config core.hooksPath /tmp 2>/dev/null
 refute touch /workspace/.harness/e2e-planted 2>/dev/null
 refute touch /workspace/.githooks/e2e-planted 2>/dev/null   # core.hooksPath folder
 git status --short >/dev/null
+# The Claude hooks in the managed settings (exit 2 = blocked, shown to Claude).
+hooks=/usr/local/lib/harness/hooks
+exits() { local want="$1"; shift; set +e; "$@" >/dev/null 2>&1; local got=$?; set -e; [ "$got" = "$want" ] || { echo "FAIL (in sandbox): $* exited $got, expected $want" >&2; exit 1; }; }
+exits 2 "$hooks/protect-files.sh" <<<'{"tool_input":{"file_path":"/workspace/.github/workflows/ci.yml"}}'
+exits 0 "$hooks/protect-files.sh" <<<'{"tool_input":{"file_path":"/workspace/src/Hello.java"}}'
+printf 'class Bad { boolean same(String a, String b) { return a == b; } }\n' > /tmp/Bad.java
+if [ -x /usr/local/lib/harness/lint-file ]; then lint_exit=2; else lint_exit=0; fi
+exits "$lint_exit" "$hooks/lint-edit.sh" <<<'{"tool_input":{"file_path":"/tmp/Bad.java"}}'
+exits 2 "$hooks/verify-before-stop.sh" <<<'{}'   # nothing to build yet, so finishing is blocked
 EOF
 
 commit_all() { git add -A && git -c user.name=e2e -c user.email=e2e@example.com commit -q -m "$1"; }

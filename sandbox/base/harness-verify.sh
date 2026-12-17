@@ -5,9 +5,9 @@
 # own), then the repository's own in .harness/checks/, each in name order. A check exits non-zero and says why if it fails; its output is
 # only shown then. Every check runs; the exit status is 1 if any failed.
 #
-# Checks that look at what changed read /harness/changes.diff and
-# /harness/changed-files: the working tree compared with its base branch
-# (empty if none).
+# Checks that look at what changed read changes.diff and changed-files in
+# $HARNESS_CHANGES (default /harness): the working tree compared with its base
+# branch (empty if none). Also run by the Stop hook during a Claude session.
 set -uo pipefail
 
 # A fixed environment, so results don't depend on the machine.

@@ -7,4 +7,4 @@ awk -v sign="$1" '
   /^\+\+\+ / { new = substr($0, 7); file = ($0 == "+++ /dev/null") ? old : new; next }
   /^@@/     { next }
   substr($0, 1, 1) == sign { print file "\t" substr($0, 2) }
-' /harness/changes.diff
+' "${HARNESS_CHANGES:-/harness}/changes.diff"

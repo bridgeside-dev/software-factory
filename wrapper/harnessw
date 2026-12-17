@@ -130,7 +130,7 @@ EOF
   exec docker run -i $(common_opts) \
     -v "$ROOT:/workspace" -w /workspace \
     -v "$SESSION_VOLUME:/home/agent/.claude" \
-    -e CLAUDE_CODE_OAUTH_TOKEN -e ANTHROPIC_API_KEY -e TERM -e COLORTERM -e "HARNESSW_CMD=$0" \
+    -e CLAUDE_CODE_OAUTH_TOKEN -e ANTHROPIC_API_KEY -e HARNESS_ALLOW_BUILD_CHANGES -e TERM -e COLORTERM -e "HARNESSW_CMD=$0" \
     "$@"
 }
 

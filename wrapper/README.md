@@ -29,6 +29,7 @@ Set `CLAUDE_CODE_OAUTH_TOKEN` to use your Claude subscription (create it with `c
 - The repository at `/workspace`. `.harness/`, `.git/hooks` and `.git/config` are read-only, so the agent can't change the pin or checks, or plant git hooks that would run on your machine. Submodules' hooks and config are protected too, and so is a hooks folder inside the repository set with `core.hooksPath` (such as `.githooks` or Husky's `.husky`).
 - A cache volume for dependencies, and a volume per repository for Claude's sessions, so `./harnessw --resume <id>` works across runs.
 - Your git name and email, so commits are attributed to you.
+- The harness's Claude hooks: protected files can't be edited, edited files are linted, and Claude can't finish until the `verify` checks pass (see [config](../config/README.md#hooks)). `HARNESS_ALLOW_BUILD_CHANGES=1 ./harnessw` allows build-file edits for that session.
 
 ## verify
 
