@@ -103,6 +103,18 @@ $gitdirs
 EOF
   fi
 
+  # If git hooks live in a folder in the repository (core.hooksPath, e.g.
+  # .githooks or Husky's .husky/_), the agent could edit them, so mount that
+  # folder's top level read-only too. (Husky's .husky/_ runs hooks in .husky/.)
+  hooks_path="$(git -C "$ROOT" config core.hooksPath || true)"
+  hooks_path="${hooks_path#"$ROOT"/}"
+  case "$hooks_path" in
+    ""|/*) ;;   # not set, or outside the repository
+    *)
+      top="${hooks_path%%/*}"
+      if [ -d "$ROOT/$top" ]; then set -- -v "$ROOT/$top:/workspace/$top:ro" "$@"; fi ;;
+  esac
+
   # .harness/ (the pin, the firewall allowlist, the checks) is read-only too.
   if [ -d "$ROOT/.harness" ]; then set -- -v "$ROOT/.harness:/workspace/.harness:ro" "$@"; fi
 

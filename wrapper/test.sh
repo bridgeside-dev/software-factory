@@ -67,6 +67,7 @@ echo e2e > /workspace/e2e-owned.txt
 refute touch /workspace/.git/hooks/e2e-planted 2>/dev/null
 refute git config core.hooksPath /tmp 2>/dev/null
 refute touch /workspace/.harness/e2e-planted 2>/dev/null
+refute touch /workspace/.githooks/e2e-planted 2>/dev/null   # core.hooksPath folder
 git status --short >/dev/null
 EOF
 
@@ -219,6 +220,7 @@ test_variant() {
   ANTHROPIC_API_KEY='' CLAUDE_CODE_OAUTH_TOKEN=e2e-dummy ./harnessw -- --version >/dev/null \
     || fail "$v: launch with CLAUDE_CODE_OAUTH_TOKEN failed"
 
+  mkdir .githooks && git config core.hooksPath .githooks
   PATH="$work/shim:$PATH" TEST_CMD="$SANDBOX_CHECKS" ./harnessw || fail "$v: in-sandbox checks failed"
   test -f e2e-owned.txt || fail "$v: file written in the sandbox is missing"
   test ! -e .git/hooks/e2e-planted || fail "$v: sandbox wrote to .git/hooks"
