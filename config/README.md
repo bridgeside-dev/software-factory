@@ -28,9 +28,11 @@ Each piece of work starts as a **requirement**: a short document, written by a p
 Why it's needed, and any context.
 
 ## Acceptance criteria
-- greeting("Ada") returns "Hello, Ada!"
-- a blank name is rejected with an IllegalArgumentException
+- AC-1: greeting("Ada") returns "Hello, Ada!"
+- AC-2: a blank name is rejected with an IllegalArgumentException
 ```
+
+Each acceptance criterion is a list item that starts with its own ID (`AC-1`, `AC-2`, ...), so tests can say which criterion they cover. A test covering `AC-1` of `REQ-001` is tagged with `REQ-001-AC-1`: in a comment, or in Java with JUnit's `@Tag("REQ-001-AC-1")`. That makes every criterion traceable to its tests, and `/verify` checks that none is left without one.
 
 Everything about a requirement lives in the repository, next to the code:
 
@@ -46,7 +48,7 @@ The work then goes through four commands. Each one works on its own git branch (
 | Command | What it does | What you do |
 |---------|--------------|-------------|
 | `/plan REQ-001` | The `planner` agent writes the plan, `docs/plans/REQ-001.md` (approach, changes, tests, what's out of scope, open questions), on the branch `plan/REQ-001`. | Read the plan. If you agree, merge `plan/REQ-001` into `main`: that's what approves it. |
-| `/build REQ-001` | A script checks the plan is approved and switches to the branch `req/REQ-001`; without an approved plan it refuses. Then the `developer` agent writes the code and the `tester` agent writes the tests, at the same time. The tester works from the requirement, not the code, so the tests check what was asked for rather than repeating what was written. Then Claude runs the checks (`/verify`) and fixes what fails, until they all pass. | Nothing, unless Claude needs a protected file changed. |
+| `/build REQ-001` | A script checks the plan is approved and switches to the branch `req/REQ-001`; without an approved plan it refuses. Then the `developer` agent writes the code and the `tester` agent writes the tests, tagged with the acceptance criteria they cover, at the same time. The tester works from the requirement, not the code, so the tests check what was asked for rather than repeating what was written. Then Claude runs the checks (`/verify`) and fixes what fails, until they all pass. | Nothing, unless Claude needs a protected file changed. |
 | `/review REQ-001` | A council of reviewer agents, each looking for one kind of problem, reviews the work, and a judge agent confirms their findings. The report goes to `docs/reviews/REQ-001.md`: blocking issues that must be fixed, and suggestions. | Decide which findings to act on, and ask Claude to fix them. |
 | `/ship REQ-001` | The final gate. It's a script, so it can't be talked round: the plan must be approved, everything committed, and the checks and a **fresh** review must both pass. Then it merges `req/REQ-001` into `main`. | Push `main` (the sandbox can't). |
 
@@ -114,6 +116,7 @@ applies-to: src/main/java/**/persistence/** src/main/resources/db/**
 |-------|------------|
 | `secrets` | the change adds something that looks like a password, key or token. Found with [gitleaks](https://github.com/gitleaks/gitleaks). |
 | `protected-files` | the change touches a protected file: build files, dependency pins, CI, `.harness/` or `docs/requirements/`. These are where checks could be weakened or requirements changed, so only a person may change them: review the change, then start the session with `HARNESS_ALLOW_PROTECTED_CHANGES=1 ./harnessw`. |
+| `acceptance-criteria` | on a requirement's branch (`req/REQ-001`), an acceptance criterion in its requirement has no ID, or nothing outside `docs/` (a test) is tagged with it (`REQ-001-AC-1`). |
 | `pinned-dependencies` (java) | the project's dependencies, or its Gradle/Maven wrapper, aren't pinned to exact versions with checksums, so the same code could build differently on another day. |
 | `tests-not-weakened` (java) | the change removes tests (`@Test`) or skips them (`@Disabled`, `@Ignore`). |
 | `static-analysis` (java) | [PMD](https://pmd.github.io), a tool that reads Java code looking for common problems (likely bugs, security holes, slow code, code that's too complex), finds one in a file the change touches, or the change hides a PMD finding instead of fixing it. |

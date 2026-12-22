@@ -240,7 +240,7 @@ ship() { in_sandbox "PATH=/workspace/.fake:\$PATH FAKE_VERDICT=$1 harness-ship R
 # for claude gives the review's verdict.
 test_ship() {
   mkdir -p docs/requirements docs/plans .fake
-  printf '# REQ-001: test\n' > docs/requirements/REQ-001.md
+  printf '# REQ-001: test\n\n## Acceptance criteria\n- AC-1: it works\n' > docs/requirements/REQ-001.md
   cat > .fake/claude <<'FAKE'
 #!/bin/sh
 case "$(cat)" in
@@ -257,9 +257,14 @@ FAKE
   commit_all "requirement and knowledge"
   # /build won't start without an approved plan; then it switches to req/REQ-001.
   refute in_sandbox "harness-build REQ-001"
-  echo '# Plan' > docs/plans/REQ-001.md && commit_all "approve plan"   # merged into main
+  echo '# Plan: test REQ-001-AC-1' > docs/plans/REQ-001.md && commit_all "approve plan"   # merged into main
   in_sandbox "harness-build REQ-001" >/dev/null || fail "build didn't start with an approved plan"
   [ "$(git branch --show-current)" = req/REQ-001 ] || fail "build didn't switch to req/REQ-001"
+  # On req/REQ-001 each acceptance criterion needs a reference outside docs/
+  # (the plan's doesn't count); an uncommitted one counts.
+  expect_failed acceptance-criteria
+  echo 'REQ-001-AC-1' > covers-ac-1.txt
+  in_sandbox harness-verify >/dev/null || fail "verify failed with AC-1 referenced"
   in_sandbox "$TOPIC_HOOK_CHECK" || fail "the knowledge topic wasn't disclosed once on the first edit"
   # Topic checks come from main, so weakening one on the branch doesn't help,
   # and /ship refuses a build branch that changes docs/knowledge/.
