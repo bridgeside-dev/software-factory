@@ -75,6 +75,7 @@ COPY sandbox/base/entrypoint.sh                  /usr/local/bin/harness-entrypoi
 COPY sandbox/base/harness-claude.sh              /usr/local/bin/harness-claude
 COPY sandbox/base/harness-verify.sh              /usr/local/bin/harness-verify
 COPY sandbox/base/harness-review.sh              /usr/local/bin/harness-review
+COPY sandbox/base/harness-build.sh               /usr/local/bin/harness-build
 COPY sandbox/base/harness-ship.sh                /usr/local/bin/harness-ship
 COPY sandbox/base/approved-plan.sh               /usr/local/lib/harness/approved-plan
 COPY config/review/                              /etc/harness/review/

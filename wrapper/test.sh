@@ -221,7 +221,8 @@ JAVA
   test_ship
 }
 
-# /ship merges req/<ID> into main only when the plan is approved (on main),
+# /build starts only with an approved plan, and /ship merges req/<ID> into
+# main only when the plan is approved (on main),
 # everything is committed, and the checks and a fresh review pass. A stand-in
 # for claude gives the review's verdict.
 test_ship() {
@@ -237,17 +238,19 @@ FAKE
   chmod +x .fake/claude
   echo .fake/ >> .gitignore
   commit_all "requirement"
-  git checkout -q -b req/REQ-001
+  # /build won't start without an approved plan; then it switches to req/REQ-001.
+  refute in_sandbox "harness-build REQ-001"
+  echo '# Plan' > docs/plans/REQ-001.md && commit_all "approve plan"   # merged into main
+  in_sandbox "harness-build REQ-001" >/dev/null || fail "build didn't start with an approved plan"
+  [ "$(git branch --show-current)" = req/REQ-001 ] || fail "build didn't switch to req/REQ-001"
   echo change > change.txt
   commit_all "change"
   ship() { in_sandbox "PATH=/workspace/.fake:\$PATH FAKE_VERDICT=$1 harness-ship REQ-001"; }
-  refute ship pass                                  # the plan isn't approved yet
-  git checkout -q main && echo '# Plan' > docs/plans/REQ-001.md && commit_all "approve plan" && git checkout -q req/REQ-001
   echo dirty > dirty.txt && refute ship pass && rm dirty.txt   # uncommitted changes
   refute ship fail                                  # the review finds something blocking
   ship pass || fail "ship didn't merge an approved, passing change"
   [ "$(git branch --show-current)" = main ] || fail "ship didn't leave main checked out"
-  git log --oneline -1 | grep -q 'Ship REQ-001' || fail "ship didn't merge req/REQ-001 into main"
+  grep -q 'Ship REQ-001' <<<"$(git log --oneline -1)" || fail "ship didn't merge req/REQ-001 into main"
 }
 
 test_variant() {

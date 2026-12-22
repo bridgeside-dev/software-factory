@@ -7,13 +7,12 @@ disable-model-invocation: true
 
 Build requirement $ARGUMENTS.
 
-1. Run `/usr/local/lib/harness/approved-plan $ARGUMENTS`. It prints the plan
-   as merged into `main`, which is what approves it. If it fails, stop and tell
-   the user to run `/plan $ARGUMENTS` and merge the plan.
-2. Switch to the branch `req/$ARGUMENTS`, creating it from `main` if needed.
-3. In parallel, start the `implementer` and `test-author` subagents, telling
+1. Run `harness-build $ARGUMENTS`. If it fails, stop and tell the user why;
+   don't try to get around it. Otherwise you're on the branch
+   `req/$ARGUMENTS`, and it has printed the approved plan.
+2. In parallel, start the `implementer` and `test-author` subagents, telling
    each the requirement ID.
-4. When both have finished, run `harness-verify`. Fix what fails and run it
+3. When both have finished, run `harness-verify`. Fix what fails and run it
    again, until every check passes. If a test looks wrong, check it against
    the requirement before changing it; never weaken a test to make it pass.
-5. Commit on `req/$ARGUMENTS`, then tell the user to run `/review $ARGUMENTS`.
+4. Commit on `req/$ARGUMENTS`, then tell the user to run `/review $ARGUMENTS`.

@@ -23,7 +23,7 @@ docs/reviews/REQ-001.md        # the latest /review report
 | Command | What it does |
 |---------|--------------|
 | `/plan REQ-001` | Writes `docs/plans/REQ-001.md` (approach, changes, tests, out of scope, questions) on the branch `plan/REQ-001`. Merging that branch into `main` approves the plan. |
-| `/build REQ-001` | On `req/REQ-001`: an `implementer` writes the code and a `test-author` writes tests from the requirement (without reading the code), in parallel; then Claude runs `/verify` and fixes failures until the checks pass. Refuses without an approved plan. |
+| `/build REQ-001` | A script checks the plan is approved and switches to `req/REQ-001` (refusing otherwise). Then an `implementer` writes the code and a `test-author` writes tests from the requirement (without reading the code), in parallel; then Claude runs `/verify` and fixes failures until the checks pass. |
 | `/review REQ-001` | The review council (below) checks the work against the requirement and its approved plan, and writes `docs/reviews/REQ-001.md`: blocking issues to fix, and advisory suggestions. |
 | `/ship REQ-001` | The final gate, a script rather than instructions to Claude: the plan must be approved, everything committed, and the checks and a **fresh** review must pass. Then it merges `req/REQ-001` into `main`; you push. |
 
