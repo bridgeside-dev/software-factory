@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run the software-factory checks (secrets, protected files, pinned dependencies, tests not weakened, static analysis, build and tests) on the working tree, and fix what fails.
+description: Run the software-factory checks (secrets, protected files, acceptance criteria, pinned dependencies, tests not weakened, static analysis, build and tests) on the working tree, and fix what fails.
 ---
 
 Run `harness-verify` in /workspace and show its output.

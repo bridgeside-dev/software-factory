@@ -10,7 +10,7 @@ sandbox/
 │   ├── approved-knowledge.sh   # the knowledge base as approved on main
 │   ├── approved-plan.sh        # a requirement's plan as approved on main
 │   ├── approved-ref.sh         # where approvals live: origin/main, else main
-│   ├── checks/                 # the checks every variant gets (secrets, protected files, build)
+│   ├── checks/                 # the checks every variant gets (secrets, protected files, acceptance criteria, build)
 │   ├── diff-lines.sh           # the lines a change adds or removes, for the checks
 │   ├── Dockerfile              # the recipe the base image is built from
 │   ├── entrypoint.sh           # what runs when a container starts (below)

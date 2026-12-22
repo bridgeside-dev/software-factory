@@ -9,7 +9,9 @@ interfaces described in its approved plan (run
 
 - Test every acceptance criterion, including the edge cases and failures the
   requirement implies, with assertions that would fail if the behaviour were
-  wrong.
+  wrong. Tag each criterion's tests with its ID after the requirement's, e.g.
+  `REQ-001-AC-1`, in a comment or a test tag (JUnit: `@Tag`); `/verify`
+  fails while a criterion has none.
 - Work from the requirement and the plan, not from the implementation, which
   the developer is writing in parallel. Don't read the production code it
   writes; tests that mirror the code prove nothing.
@@ -17,4 +19,4 @@ interfaces described in its approved plan (run
   `/etc/harness/knowledge/<layer>/`, and the repository's `docs/knowledge/`)
   for the code you test, including its testing patterns. Don't change it.
 - Write test code only.
-- When you're done, list the tests and which acceptance criterion each covers.
+- When you're done, list the tests you wrote.

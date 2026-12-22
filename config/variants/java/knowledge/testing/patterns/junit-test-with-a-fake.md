@@ -3,13 +3,15 @@
 **When to use it.** For a test of code that depends on something doing I/O,
 such as a repository. Write a small in-memory implementation of its interface
 (a fake) in the test sources, and lay the test out as arrange, act, assert.
-Name the test for the behaviour, in words.
+Name the test for the behaviour, in words, and tag it with the acceptance
+criterion it covers.
 
 **Example.**
 
 ```java
 class RefundServiceTest {
     @Test
+    @Tag("REQ-007-AC-1")
     void refundIsAllowedWithin30DaysOfShipping() {
         // Arrange
         var orders = new InMemoryOrders();
