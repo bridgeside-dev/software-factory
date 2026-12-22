@@ -82,6 +82,7 @@ COPY sandbox/base/protected-files.txt            /etc/harness/protected-files.d/
 # The wrapper ships inside the image so installs and pins copy the exact
 # wrapper that matches (and is verified by) the pinned digest.
 COPY wrapper/harnessw                           /opt/harness/wrapper/harnessw
+COPY wrapper/harness-verify.yml                 /opt/harness/wrapper/harness-verify.yml
 
 ENV CLAUDE_CONFIG_DIR=/home/agent/.claude
 

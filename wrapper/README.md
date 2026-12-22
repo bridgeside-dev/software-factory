@@ -5,9 +5,11 @@
 ```
 target-repo/
 ├── harnessw
-└── .harness/
-    ├── wrapper.properties    # the pin; optional cpus= and memory= limits
-    └── allowed-domains.txt   # extra domains the sandbox may reach
+├── .harness/
+│   ├── wrapper.properties    # the pin; optional cpus= and memory= limits
+│   └── allowed-domains.txt   # extra domains the sandbox may reach
+└── .github/workflows/
+    └── harness-verify.yml    # runs ./harnessw verify in CI
 ```
 
 ## Commands
@@ -49,6 +51,12 @@ It prints one line per check and fails if any fails:
 A repository can add to these, but not weaken them: its own PMD rules in `.harness/pmd/*.xml` are applied on top of the harness's, and its own checks in `.harness/checks/*.sh` (exit non-zero to fail; run with `bash`) run after the built-in ones, reported as `repo: <name>`. Changes to these files count as build changes.
 
 "The change" is the working tree compared with where your branch left `origin/main` (or `main`); use `--base REF` for another branch. On `main` itself there's no change, so only `pinned-dependencies` and `build` have anything to check.
+
+## CI
+
+The installer adds `.github/workflows/harness-verify.yml` (unless the repository already has it), which runs `./harnessw verify` on every pull request and push to `main`. To enforce it, in the repository's GitHub settings: **Rules → Rulesets** (or **Branches → Branch protection rules**) for `main` → **Require status checks to pass** → add **`verify`**.
+
+A pull request that changes build files, dependency pins, CI or `.harness/` fails until a reviewer has looked at those changes and added the **`build-changes-reviewed`** label (create it once in the repository's labels). Adding the label re-runs the check.
 
 ## Testing
 

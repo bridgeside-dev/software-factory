@@ -81,8 +81,17 @@ main() {
 
   # Copy harnessw out of the pinned image without running it, so the wrapper
   # always matches the sandbox.
+  # Likewise the CI workflow that runs ./harnessw verify, unless the repository
+  # already has one (so local changes to it are kept).
   cid="$(docker create "$ref")"
   docker cp "$cid:/opt/harness/wrapper/harnessw" "$root/harnessw" >/dev/null
+  workflow="$root/.github/workflows/harness-verify.yml"
+  if [ ! -f "$workflow" ]; then
+    mkdir -p "$(dirname "$workflow")"
+    docker cp "$cid:/opt/harness/wrapper/harness-verify.yml" "$workflow" >/dev/null 2>&1 \
+      && say "added ${workflow#"$root"/}: make its \"verify\" job a required status check for main" \
+      || rmdir -p "$(dirname "$workflow")" 2>/dev/null || true
+  fi
   docker rm "$cid" >/dev/null
   chmod 0755 "$root/harnessw"
 
@@ -121,7 +130,7 @@ EOF
 EOF
   fi
 
-  say "harnessw: pinned $variant $resolved_version (commit harnessw and .harness/)"
+  say "harnessw: pinned $variant $resolved_version (commit harnessw, .harness/ and .github/)"
 }
 
 main "$@"

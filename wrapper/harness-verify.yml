@@ -1,0 +1,36 @@
+# Runs ./harnessw verify (the software-factory checks) on every pull request
+# and push to main. Make "verify" a required status check in the branch
+# protection rules for main, so a change can't be merged unless it passes.
+#
+# A pull request that changes build files, dependency pins, CI or .harness/
+# fails until a reviewer has looked at those changes and added the
+# build-changes-reviewed label.
+#
+# Installed by https://github.com/bridgeside-dev/software-factory
+name: harness-verify
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0   # verify compares the change with where it left the base branch
+      - env:
+          BASE: ${{ github.base_ref || 'main' }}
+          REVIEWED: ${{ contains(github.event.pull_request.labels.*.name, 'build-changes-reviewed') }}
+        run: |
+          if [ "$REVIEWED" = true ]; then
+            ./harnessw verify --base "origin/$BASE" --allow-build-changes
+          else
+            ./harnessw verify --base "origin/$BASE"
+          fi

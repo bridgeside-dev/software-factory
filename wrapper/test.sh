@@ -214,6 +214,7 @@ test_variant() {
 
   sh "$SRC/installer/install.sh" --image "$PREFIX" --variant "$v" --version "$TAG"
   test -x harnessw || fail "$v: harnessw not installed"
+  test -f .github/workflows/harness-verify.yml || fail "$v: CI workflow not installed"
   grep -qx "variant=$v" .harness/wrapper.properties || fail "$v: variant not pinned"
   digest="$(sed -n 's/^digest=//p' .harness/wrapper.properties)"
 
