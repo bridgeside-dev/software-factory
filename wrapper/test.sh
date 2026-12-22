@@ -244,7 +244,7 @@ test_ship() {
   cat > .fake/claude <<'FAKE'
 #!/bin/sh
 case "$(cat)" in
-  *"judge of a review council"*) echo "VERDICT: $FAKE_VERDICT" ;;
+  *"judge of /review's council"*) echo "VERDICT: $FAKE_VERDICT" ;;
   *) echo "No findings." ;;
 esac
 FAKE

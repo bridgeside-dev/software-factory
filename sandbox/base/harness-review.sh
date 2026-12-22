@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# Runs /review in a Claude session. A council of reviewers, each a separate
-# `claude -p` with a clean context (its own empty config directory, so no
-# session history or memory), in read-only plan mode, and one brief (a
-# "lens"), reviews the change against the repository's requirements, in
-# parallel. A judge then checks every finding against the code, merges
-# duplicates, drops what it can't confirm and gives the verdict.
-#
-# Lenses: /etc/harness/review/lenses/*.md, plus the repository's own in
-# .harness/review/*.md. The change is the working tree compared with where it
+# Runs /review in a Claude session. The council is every *-reviewer agent
+# (the harness's in /etc/claude-code/.claude/agents/, plus the repository's
+# own in .claude/agents/), each run as a separate `claude -p` with a clean
+# context (its own empty config directory: no session history or memory), in
+# read-only plan mode, in parallel. Then the review-judge agent checks every
+# finding against the code, merges duplicates, drops what it can't confirm and
+# gives the verdict. The change is the working tree compared with where it
 # left main (see prepare-changes).
 # harness-review [ID] reviews the change against requirement ID
 # (docs/requirements/ID.md and its approved plan), or against all of
@@ -16,7 +14,7 @@
 # 2 the review couldn't be completed.
 set -uo pipefail
 cd /workspace || exit 2
-prompts=/etc/harness/review
+agents=/etc/claude-code/.claude/agents
 changes="${HARNESS_CHANGES:-}"
 if [ -z "$changes" ]; then
   changes="$(mktemp -d)"
@@ -26,6 +24,8 @@ fi
 # A reviewer or the judge: a fresh Claude that can read but not change anything.
 # HARNESS_REVIEW tells the Stop hook there's nothing to verify.
 ask() { HARNESS_REVIEW=1 CLAUDE_CONFIG_DIR="$(mktemp -d)" claude -p --permission-mode plan; }
+# The instructions of an agent file: everything after its front matter.
+instructions() { awk 'NR == 1 && $0 == "---" { fm = 1; next } fm && $0 == "---" { fm = 0; next } !fm' "$1"; }
 if [ ! -s "$changes/changes.diff" ]; then
   echo "review: there are no changes to review"
   exit 0
@@ -41,11 +41,11 @@ fi
 
 out="$(mktemp -d)"
 pids=()
-for lens in "$prompts"/lenses/*.md .harness/review/*.md; do
-  if [ ! -f "$lens" ]; then continue; fi
-  name="$(basename "$lens" .md)"
-  if [[ "$lens" == .harness/* ]]; then name="repo-$name"; fi
-  { cat "$prompts/reviewer.md" "$lens"; echo; echo "$context"; } \
+for reviewer in "$agents"/*-reviewer.md .claude/agents/*-reviewer.md; do
+  if [ ! -f "$reviewer" ]; then continue; fi
+  name="$(basename "$reviewer" .md)"
+  if [[ "$reviewer" == .claude/* ]]; then name="repo-$name"; fi
+  { instructions "$reviewer"; echo; echo "$context"; } \
     | ask > "$out/$name.findings" 2> "$out/$name.err" &
   pids+=("$!")
 done
@@ -58,7 +58,7 @@ for pid in "${pids[@]}"; do
 done
 
 if ! report="$({
-    cat "$prompts/judge.md"
+    instructions "$agents/review-judge.md"
     echo
     echo "$context"
     for findings in "$out"/*.findings; do

@@ -118,8 +118,10 @@ EOF
     cat > "$root/docs/requirements/README.md" <<'EOF'
 # Requirements
 
-What this repository's code must do: one file per requirement, named by its
-ID, e.g. REQ-001.md. People write these; the agent can't change them.
+A requirement says what the code must do, and how you'll know it's done (its
+acceptance criteria: things that must be true, written so they can be
+tested). There's one file per requirement, named by its ID, e.g. REQ-001.md.
+People write these; the agent can't change them.
 
     # REQ-001: <title>
 

@@ -76,9 +76,9 @@ smoke_test() {
 #!/bin/sh
 input="$(cat)"
 case "$input" in
-  *"judge of a review council"*)
+  *"judge of /review's council"*)
     reviewers="$(printf '%s\n' "$input" | grep -c '^## Reviewer:')"
-    if [ "$reviewers" = "$(ls /etc/harness/review/lenses | wc -l)" ]; then echo "VERDICT: $FAKE_VERDICT"; fi ;;
+    if [ "$reviewers" = "$(ls /etc/claude-code/.claude/agents/*-reviewer.md | wc -l)" ]; then echo "VERDICT: $FAKE_VERDICT"; fi ;;
   *) echo "- [advisory] Hello.java:1 — stand-in finding. Evidence: none." ;;
 esac
 FAKE
