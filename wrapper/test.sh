@@ -180,6 +180,56 @@ class $1 {
 JAVA
 }
 
+# write_age ADULT CHILD: a production class, Age.isAdult (18 and over), and a
+# test that it's true for ADULT and false for CHILD. Only 18 and 17 test the
+# boundary: other ages leave the mutant that changes >= to > alive.
+write_age() {
+  mkdir -p src/main/java/e2e src/test/java/e2e
+  cat > src/main/java/e2e/Age.java <<'JAVA'
+package e2e;
+
+public final class Age {
+  private Age() {}
+
+  public static boolean isAdult(int years) {
+    return years >= 18;
+  }
+}
+JAVA
+  cat > src/test/java/e2e/AgeTest.java <<JAVA
+package e2e;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+class AgeTest {
+  @Test
+  void adultFromEighteen() {
+    assertTrue(Age.isAdult($1));
+    assertFalse(Age.isAdult($2));
+  }
+}
+JAVA
+}
+
+# Mutation testing fails a test that misses the boundary, naming the
+# surviving mutant, and passes once the test checks it.
+test_mutation_testing() {
+  local out
+  git checkout -q -b mutation
+  write_age 30 5
+  commit_all "weak test"
+  out="$(in_sandbox harness-verify 2>&1)" && { echo "$out"; fail "verify passed with a weak test"; }
+  grep -q 'e2e.Age line 7: changed conditional boundary' <<<"$out" \
+    || { echo "$out"; fail "mutation testing didn't report the surviving mutant"; }
+  write_age 18 17
+  commit_all "boundary tested"
+  in_sandbox harness-verify || fail "verify failed with a test that kills every mutant"
+  git checkout -q main
+}
+
 # expect_failed CHECK...: verify must fail, reporting each CHECK as FAILED.
 expect_failed() {
   local out
@@ -235,6 +285,8 @@ JAVA
     set -e
     [ "$status" = 2 ] || fail "$v: review with a bad key exited $status, expected 2"
     git checkout -q main
+
+    test_mutation_testing
 
     # A test that uses the network passes online but fails the offline second build.
     git checkout -q -b network
@@ -406,6 +458,9 @@ JAVA
   sh "$SRC/installer/install.sh" --image "$PREFIX" --variant java --version "$TAG"
   test -f gradle/verification-metadata.xml || fail "install didn't pin the Gradle dependencies"
   HARNESS_ALLOW_PROTECTED_CHANGES=1 in_sandbox harness-verify || fail "verify failed on a Gradle project the installer pinned"
+  printf '.gradle/\nbuild/\n' > .gitignore
+  commit_all "gradle project"
+  test_mutation_testing
   cd "$SRC"
   echo "--- ok: java setup on a Gradle project"
 }
