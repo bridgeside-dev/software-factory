@@ -83,6 +83,8 @@ case "$input" in
 esac
 FAKE
   chmod +x "$fake/claude"
+  # mktemp -d makes them private to this user; the sandbox's agent must read them.
+  chmod -R a+rX "$fake" "$changes"
   for verdict in pass:0 fail:1; do
     set +e
     # shellcheck disable=SC2016 # $PATH is expanded in the sandbox
