@@ -8,7 +8,7 @@ target-repo/
 ├── .harness/
 │   ├── wrapper.properties    # the pin; optional cpus= and memory= limits
 │   └── allowed-domains.txt   # extra domains the sandbox may reach
-└── requirements/             # what the code must do; /review checks changes against it
+└── docs/requirements/        # what the code must do (see the development process in config/)
 ```
 
 ## Commands
@@ -24,14 +24,14 @@ target-repo/
 
 Set `CLAUDE_CODE_OAUTH_TOKEN` to use your Claude subscription (create it with `claude setup-token`), or `ANTHROPIC_API_KEY` for pay-as-you-go API usage. If both are set, Claude Code uses the API key.
 
-Checking and reviewing the work happen inside the session, with `/verify` and `/review` (see [config](../config/README.md)).
+The work itself happens inside the session, with `/plan`, `/build`, `/review` and `/ship` (see [config](../config/README.md#the-development-process)).
 
 ## What a session gets
 
 - The repository at `/workspace`. `.harness/`, `.git/hooks` and `.git/config` are read-only, so the agent can't change the pin or checks, or plant git hooks that would run on your machine. Submodules' hooks and config are protected too, and so is a hooks folder inside the repository set with `core.hooksPath` (such as `.githooks` or Husky's `.husky`).
 - A cache volume for dependencies, and a volume per repository for Claude's sessions, so `./harnessw --resume <id>` works across runs.
 - Your git name and email, so commits are attributed to you.
-- The harness's hooks and commands (see [config](../config/README.md)). Start with `HARNESS_ALLOW_PROTECTED_CHANGES=1 ./harnessw` to let that session change protected files (build files, CI, `.harness/`, `requirements/`).
+- The harness's hooks and commands (see [config](../config/README.md)). Start with `HARNESS_ALLOW_PROTECTED_CHANGES=1 ./harnessw` to let that session change protected files (build files, CI, `.harness/`, `docs/requirements/`).
 
 ## Testing
 

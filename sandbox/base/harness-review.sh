@@ -9,6 +9,9 @@
 # Lenses: /etc/harness/review/lenses/*.md, plus the repository's own in
 # .harness/review/*.md. The change is the working tree compared with where it
 # left main (see prepare-changes).
+# harness-review [ID] reviews the change against requirement ID
+# (docs/requirements/ID.md and its approved plan), or against all of
+# docs/requirements/ without an ID.
 # Exit status: 0 nothing blocking, 1 the judge found something blocking,
 # 2 the review couldn't be completed.
 set -uo pipefail
@@ -27,7 +30,14 @@ if [ ! -s "$changes/changes.diff" ]; then
   echo "review: there are no changes to review"
   exit 0
 fi
-context="The change under review is in $changes/changes.diff; the files it touches are listed in $changes/changed-files. The repository is in /workspace, and its requirements are in /workspace/requirements/. Read whatever you need."
+context="The change under review is in $changes/changes.diff; the files it touches are listed in $changes/changed-files. The repository is in /workspace. Read whatever you need."
+if [ -n "${1:-}" ]; then
+  plan="$(mktemp)"
+  /usr/local/lib/harness/approved-plan "$1" > "$plan" || exit 2
+  context="$context The requirement is /workspace/docs/requirements/$1.md, and its approved plan is in $plan."
+else
+  context="$context The requirements are in /workspace/docs/requirements/."
+fi
 
 out="$(mktemp -d)"
 pids=()

@@ -113,14 +113,25 @@ EOF
       bash -c 'if [ -x /usr/local/lib/harness/setup ]; then exec /usr/local/lib/harness/setup; fi' >&2 \
     || say "warning: couldn't pin the project's dependencies; /verify will say what's missing"
 
-  if [ ! -d "$root/requirements" ]; then
-    mkdir "$root/requirements"
-    cat > "$root/requirements/README.md" <<'EOF'
+  if [ ! -d "$root/docs/requirements" ]; then
+    mkdir -p "$root/docs/requirements"
+    cat > "$root/docs/requirements/README.md" <<'EOF'
 # Requirements
 
-What this repository's code is required to do: one Markdown file per feature
-or area. People write and change these; the agent can't. In a Claude session,
-/review reviews a change against them.
+What this repository's code must do: one file per requirement, named by its
+ID, e.g. REQ-001.md. People write these; the agent can't change them.
+
+    # REQ-001: <title>
+
+    Why it's needed, and any context.
+
+    ## Acceptance criteria
+    - <something that must be true, and can be tested>
+
+In a Claude session: /plan REQ-001 writes docs/plans/REQ-001.md on a branch,
+and merging that plan into main approves it. /build REQ-001 implements the
+approved plan, /review REQ-001 writes docs/reviews/REQ-001.md, and
+/ship REQ-001 merges the work into main once the checks and a fresh review pass.
 EOF
   fi
 
@@ -132,7 +143,7 @@ EOF
 EOF
   fi
 
-  say "harnessw: pinned $variant $resolved_version (commit harnessw, .harness/ and requirements/)"
+  say "harnessw: pinned $variant $resolved_version (commit harnessw, .harness/ and docs/)"
 }
 
 main "$@"

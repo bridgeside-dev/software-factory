@@ -1,7 +1,6 @@
-Requirements: does the change do what the requirements in requirements/ ask?
+Requirements: does the change do what the requirement asks?
 
-Work out which requirements the change is meant to meet, from what it
-touches. Report requirements that are missing, only partly met, or met
-incorrectly, including edge cases and error handling they call for. If there
-is no requirements/ folder, or nothing in it covers the change, that is a
-blocking finding: the change has nothing to be reviewed against.
+Report what the requirement (and the approved plan for it) asks for that is
+missing, only partly done, or done incorrectly, including edge cases and
+error handling it calls for. If there's no requirement for the change, that
+is a blocking finding: there's nothing to review it against.

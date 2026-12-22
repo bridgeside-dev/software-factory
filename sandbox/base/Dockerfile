@@ -75,9 +75,13 @@ COPY sandbox/base/entrypoint.sh                  /usr/local/bin/harness-entrypoi
 COPY sandbox/base/harness-claude.sh              /usr/local/bin/harness-claude
 COPY sandbox/base/harness-verify.sh              /usr/local/bin/harness-verify
 COPY sandbox/base/harness-review.sh              /usr/local/bin/harness-review
+COPY sandbox/base/harness-ship.sh                /usr/local/bin/harness-ship
+COPY sandbox/base/approved-plan.sh               /usr/local/lib/harness/approved-plan
 COPY config/review/                              /etc/harness/review/
-# /verify and /review: managed skills, so every repository gets them.
+# The commands (/plan, /build, /review, /ship, /verify) and the build's
+# subagents, managed so every repository gets them.
 COPY config/skills/                              /etc/claude-code/.claude/skills/
+COPY config/agents/                              /etc/claude-code/.claude/agents/
 COPY sandbox/base/diff-lines.sh                  /usr/local/lib/harness/diff-lines
 COPY sandbox/base/prepare-changes.sh             /usr/local/lib/harness/prepare-changes
 COPY sandbox/base/is-protected.sh                /usr/local/lib/harness/is-protected

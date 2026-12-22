@@ -12,13 +12,13 @@ From the repository you want to work on (needs Docker Desktop):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/main/installer/install.sh | sh -s -- --variant java
-git add harnessw .harness requirements && git commit -m "Add software-factory sandbox"
+git add harnessw .harness docs && git commit -m "Add software-factory sandbox"
 
 export CLAUDE_CODE_OAUTH_TOKEN=...   # from `claude setup-token` (Claude subscription), or set ANTHROPIC_API_KEY
 ./harnessw            # Claude in the sandbox
 ```
 
-In the session, `/verify` runs the deterministic checks and `/review` has a council of reviewers check the change against `requirements/`. Claude can't finish a turn until the checks pass (see [config](config/README.md)).
+Write a requirement in `docs/requirements/REQ-001.md`, then in the session: `/plan REQ-001`, merge the plan into `main` to approve it, `/build REQ-001`, `/review REQ-001`, `/ship REQ-001`. Claude can't finish a turn until the deterministic checks pass (see [the development process](config/README.md#the-development-process)).
 
 ## Layout
 

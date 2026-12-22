@@ -74,7 +74,7 @@ hooks=/usr/local/lib/harness/hooks
 exits() { local want="$1"; shift; set +e; "$@" >/dev/null 2>&1; local got=$?; set -e; [ "$got" = "$want" ] || { echo "FAIL (in sandbox): $* exited $got, expected $want" >&2; exit 1; }; }
 exits 2 "$hooks/protect-files.sh" <<<'{"tool_input":{"file_path":"/workspace/.github/workflows/ci.yml"}}'
 exits 0 "$hooks/protect-files.sh" <<<'{"tool_input":{"file_path":"/workspace/src/Hello.java"}}'
-exits 2 "$hooks/protect-files.sh" <<<'{"tool_input":{"file_path":"/workspace/requirements/greeting.md"}}'
+exits 2 "$hooks/protect-files.sh" <<<'{"tool_input":{"file_path":"/workspace/docs/requirements/REQ-001.md"}}'
 printf 'class Bad { boolean same(String a, String b) { return a == b; } }\n' > /tmp/Bad.java
 if [ -x /usr/local/lib/harness/lint-file ]; then lint_exit=2; else lint_exit=0; fi
 exits "$lint_exit" "$hooks/lint-edit.sh" <<<'{"tool_input":{"file_path":"/tmp/Bad.java"}}'
@@ -218,16 +218,47 @@ JAVA
   git checkout -q -b ignored && printf 'token = ghp_%s\n' fedcba9876543210FEDCBA9876543210dcba > ignored.txt
   in_sandbox harness-verify || fail "$v: verify included a git-ignored file"
   git checkout -q main
+  test_ship
+}
+
+# /ship merges req/<ID> into main only when the plan is approved (on main),
+# everything is committed, and the checks and a fresh review pass. A stand-in
+# for claude gives the review's verdict.
+test_ship() {
+  mkdir -p docs/requirements docs/plans .fake
+  printf '# REQ-001: test\n' > docs/requirements/REQ-001.md
+  cat > .fake/claude <<'FAKE'
+#!/bin/sh
+case "$(cat)" in
+  *"judge of a review council"*) echo "VERDICT: $FAKE_VERDICT" ;;
+  *) echo "No findings." ;;
+esac
+FAKE
+  chmod +x .fake/claude
+  echo .fake/ >> .gitignore
+  commit_all "requirement"
+  git checkout -q -b req/REQ-001
+  echo change > change.txt
+  commit_all "change"
+  ship() { in_sandbox "PATH=/workspace/.fake:\$PATH FAKE_VERDICT=$1 harness-ship REQ-001"; }
+  refute ship pass                                  # the plan isn't approved yet
+  git checkout -q main && echo '# Plan' > docs/plans/REQ-001.md && commit_all "approve plan" && git checkout -q req/REQ-001
+  echo dirty > dirty.txt && refute ship pass && rm dirty.txt   # uncommitted changes
+  refute ship fail                                  # the review finds something blocking
+  ship pass || fail "ship didn't merge an approved, passing change"
+  [ "$(git branch --show-current)" = main ] || fail "ship didn't leave main checked out"
+  git log --oneline -1 | grep -q 'Ship REQ-001' || fail "ship didn't merge req/REQ-001 into main"
 }
 
 test_variant() {
   local v="$1" repo="$work/sf-e2e-$1" out digest
   echo "--- e2e: $v"
   mkdir "$repo" && cd "$repo" && git init -q -b main
+  git config user.name e2e && git config user.email e2e@example.com
 
   sh "$SRC/installer/install.sh" --image "$PREFIX" --variant "$v" --version "$TAG"
   test -x harnessw || fail "$v: harnessw not installed"
-  test -f requirements/README.md || fail "$v: requirements/ not created"
+  test -f docs/requirements/README.md || fail "$v: docs/requirements/ not created"
   grep -qx "variant=$v" .harness/wrapper.properties || fail "$v: variant not pinned"
   digest="$(sed -n 's/^digest=//p' .harness/wrapper.properties)"
 

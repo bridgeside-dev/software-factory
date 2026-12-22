@@ -28,6 +28,8 @@ jobs:
             sandbox/base/harness-claude.sh \
             sandbox/base/harness-verify.sh \
             sandbox/base/harness-review.sh \
+            sandbox/base/harness-ship.sh \
+            sandbox/base/approved-plan.sh \
             sandbox/base/diff-lines.sh \
             sandbox/base/is-protected.sh \
             sandbox/base/prepare-changes.sh \

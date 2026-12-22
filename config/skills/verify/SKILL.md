@@ -8,4 +8,4 @@ Run `harness-verify` in /workspace and show its output.
 For each check marked FAILED, explain the problem and fix it, then run
 `harness-verify` again, until every check passes. A failing `protected-files`
 check can only be resolved by the user: build files, CI, `.harness/` and
-`requirements/` are theirs to change.
+`docs/requirements/` are theirs to change.

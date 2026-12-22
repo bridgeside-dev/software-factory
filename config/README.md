@@ -6,8 +6,28 @@ The Claude Code configuration bundled into the sandbox images: what Claude is to
 |------|--------------|---------|
 | `managed-settings.json` | `/etc/claude-code/managed-settings.json` | Managed (policy) settings, which a repository can't override. Permission prompts are skipped because the container and firewall are the security boundary. Auto-update and non-essential traffic are disabled. Registers the hooks (below). |
 | `CLAUDE.md`, `variants/<name>.md` | joined into `/etc/claude-code/CLAUDE.md` at startup | Guidance for every session, plus the variant's toolchain. |
-| `skills/verify`, `skills/review` | `/etc/claude-code/.claude/skills/` | The `/verify` and `/review` commands (below). |
+| `skills/` | `/etc/claude-code/.claude/skills/` | The commands: `/plan`, `/build`, `/review`, `/ship` and `/verify` (below). |
+| `agents/` | `/etc/claude-code/.claude/agents/` | The subagents `/build` uses: `implementer` and `test-author`. |
 | `review/` | `/etc/harness/review/` | The reviewers' and judge's briefs for `/review`. |
+
+## The development process
+
+Each piece of work is a requirement with an ID, and its documents live in the repository:
+
+```
+docs/requirements/REQ-001.md   # what's needed and its acceptance criteria; written by people, protected
+docs/plans/REQ-001.md          # how it will be built; written by /plan, approved by merging it into main
+docs/reviews/REQ-001.md        # the latest /review report
+```
+
+| Command | What it does |
+|---------|--------------|
+| `/plan REQ-001` | Writes `docs/plans/REQ-001.md` (approach, changes, tests, out of scope, questions) on the branch `plan/REQ-001`. Merging that branch into `main` approves the plan. |
+| `/build REQ-001` | On `req/REQ-001`: an `implementer` writes the code and a `test-author` writes tests from the requirement (without reading the code), in parallel; then Claude runs `/verify` and fixes failures until the checks pass. Refuses without an approved plan. |
+| `/review REQ-001` | The review council (below) checks the work against the requirement and its approved plan, and writes `docs/reviews/REQ-001.md`: blocking issues to fix, and advisory suggestions. |
+| `/ship REQ-001` | The final gate, a script rather than instructions to Claude: the plan must be approved, everything committed, and the checks and a **fresh** review must pass. Then it merges `req/REQ-001` into `main`; you push. |
+
+The approved plan is the one on `main` (`origin/main` if the repository has a remote, which the sandbox can't push to), so changing it on a branch doesn't change what was approved. Only you can start these commands; Claude won't on its own (except `/verify`).
 
 ## /verify
 
@@ -16,7 +36,7 @@ Runs the deterministic checks on the working tree (as `git add -A` would commit 
 | Check | Fails when |
 |-------|------------|
 | `secrets` | the change adds something that looks like a key, token or password |
-| `protected-files` | the change touches protected files: build files, dependency pins, CI, `.harness/` or `requirements/`. Only a human can approve these: review them, then start the session with `HARNESS_ALLOW_PROTECTED_CHANGES=1 ./harnessw` |
+| `protected-files` | the change touches protected files: build files, dependency pins, CI, `.harness/` or `docs/requirements/`. Only a human can approve these: review them, then start the session with `HARNESS_ALLOW_PROTECTED_CHANGES=1 ./harnessw` |
 | `pinned-dependencies` (java) | the Gradle/Maven wrapper has no checksum, Gradle dependencies have no `gradle/verification-metadata.xml` or lock files, or Maven uses SNAPSHOTs or version ranges |
 | `tests-not-weakened` (java) | the change removes `@Test`s or adds `@Disabled` / `@Ignore` |
 | `static-analysis` (java) | PMD finds problems (bug-prone code, security, performance, complexity) in the Java files the change touches, or the change adds PMD suppressions |
@@ -26,7 +46,7 @@ Runs the deterministic checks on the working tree (as `git add -A` would commit 
 
 ## /review
 
-A council of reviewers reviews the change against `requirements/`. Each is a separate Claude with a clean context (no session history or memory) in read-only plan mode, and one brief: **requirements** (gaps, partial or wrong implementations), **gold-plating** (anything not asked for, unneeded complexity) and **tests** (untested behaviour, weak assertions). They run in parallel. A **judge** then checks every finding against the code, merges duplicates, drops what it can't confirm, and reports what's blocking and what's advisory, with a verdict. A repository can add reviewers as `.harness/review/*.md`. Only you can start it; Claude won't on its own.
+A council of reviewers reviews the change against the requirement (`docs/requirements/<ID>.md`) and its approved plan. Each is a separate Claude with a clean context (no session history or memory) in read-only plan mode, and one brief: **requirements** (gaps, partial or wrong implementations), **gold-plating** (anything not asked for, unneeded complexity) and **tests** (untested behaviour, weak assertions). They run in parallel. A **judge** then checks every finding against the code, merges duplicates, drops what it can't confirm, and reports what's blocking and what's advisory, with a verdict. A repository can add reviewers as `.harness/review/*.md`.
 
 ## Hooks
 
