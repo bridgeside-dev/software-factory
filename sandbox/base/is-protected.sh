@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# is-protected FILE: succeeds if FILE (relative to the repository) controls
-# how the code is built and checked, per the patterns in
+# is-protected FILE: succeeds if FILE (relative to the repository) is one only
+# a human should change (build and check configuration, requirements), per the
+# patterns in
 # /etc/harness/protected-files.d/*.txt (shell globs; * also matches /).
 set -euo pipefail
 patterns="$(sed 's/#.*//' /etc/harness/protected-files.d/*.txt)"

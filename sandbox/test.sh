@@ -64,6 +64,35 @@ smoke_test() {
     refute test -w /var/log/harness/proxy.log
   '
   rm -rf "$ws"
+
+  # The review council, with a stand-in for claude: every reviewer's findings
+  # reach the judge, and the judge's verdict sets the exit status.
+  local fake changes
+  fake="$(mktemp -d)"
+  changes="$(mktemp -d)"
+  echo "+change" > "$changes/changes.diff"
+  echo "Hello.java" > "$changes/changed-files"
+  cat > "$fake/claude" <<'FAKE'
+#!/bin/sh
+input="$(cat)"
+case "$input" in
+  *"judge of a review council"*)
+    reviewers="$(printf '%s\n' "$input" | grep -c '^## Reviewer:')"
+    if [ "$reviewers" = "$(ls /etc/harness/review/lenses | wc -l)" ]; then echo "VERDICT: $FAKE_VERDICT"; fi ;;
+  *) echo "- [advisory] Hello.java:1 — stand-in finding. Evidence: none." ;;
+esac
+FAKE
+  chmod +x "$fake/claude"
+  for verdict in pass:0 fail:1; do
+    set +e
+    # shellcheck disable=SC2016 # $PATH is expanded in the sandbox
+    run -v "$fake:/fake:ro" -v "$changes:/harness:ro" -e HARNESS_CHANGES=/harness -e "FAKE_VERDICT=${verdict%:*}" "$image" \
+      bash -c 'PATH=/fake:$PATH harness-review' >/dev/null
+    status=$?
+    set -e
+    [ "$status" = "${verdict#*:}" ] || { echo "FAIL: review with a ${verdict%:*} verdict exited $status" >&2; return 1; }
+  done
+  rm -rf "$fake" "$changes"
   if [ -f "sandbox/variants/$variant/smoke-test.sh" ]; then
     run -v "$PWD/sandbox/variants/$variant/smoke-test.sh:/tmp/smoke-test.sh:ro" "$image" bash /tmp/smoke-test.sh
   fi

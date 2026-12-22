@@ -17,9 +17,6 @@ Usage: ./harnessw [command] [args...]
 
   (no command)                 Run Claude Code in the sandbox; args go to claude
   -- [claude args...]          Same, for claude args that clash with these commands
-  verify [--allow-build-changes] [--base REF]
-                               Run the checks on the working tree in a fresh
-                               sandbox; the exit status is the verdict
   doctor                       Check that the sandbox starts
   version                      Show the pinned sandbox
   pin [VERSION] [--variant N]  Pin another version (default: latest) or variant
@@ -130,69 +127,8 @@ EOF
   exec docker run -i $(common_opts) \
     -v "$ROOT:/workspace" -w /workspace \
     -v "$SESSION_VOLUME:/home/agent/.claude" \
-    -e CLAUDE_CODE_OAUTH_TOKEN -e ANTHROPIC_API_KEY -e HARNESS_ALLOW_BUILD_CHANGES -e TERM -e COLORTERM -e "HARNESSW_CMD=$0" \
+    -e CLAUDE_CODE_OAUTH_TOKEN -e ANTHROPIC_API_KEY -e HARNESS_ALLOW_PROTECTED_CHANGES -e TERM -e COLORTERM -e "HARNESSW_CMD=$0" \
     "$@"
-}
-
-# verify [--base REF] [--allow-build-changes]: run the checks on the working
-# tree, as it would be committed, in a fresh sandbox: no agent, no Claude
-# state, no API key. Checks that look at what changed compare it with where it
-# branched from REF (default: origin/main, else main). The exit status is the
-# verdict.
-verify() {
-  base=""
-  allow=0
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --base) [ $# -ge 2 ] || die "--base needs a value"; base="$2"; shift 2 ;;
-      --allow-build-changes) allow=1; shift ;;
-      *) die "unknown verify option: $1" ;;
-    esac
-  done
-  if [ -z "$base" ]; then
-    for ref in origin/main main; do
-      if git -C "$ROOT" rev-parse --verify --quiet "$ref" >/dev/null; then base="$ref"; break; fi
-    done
-  fi
-  if [ -f "$ROOT/.gitmodules" ]; then
-    echo "harnessw: submodule contents are not included" >&2
-  fi
-
-  dir="$(mktemp -d "${TMPDIR:-/tmp}/harness-verify.XXXXXX")"
-  trap 'rm -rf "$dir"' EXIT
-  trap 'exit 130' INT TERM
-  mkdir "$dir/workspace" "$dir/changes"
-
-  # The working tree as `git add -A` would commit it: tracked and new files,
-  # without anything .gitignore excludes. Built in a copy of the index, so
-  # your staging area isn't touched. (In CI it's just the checked-out commit.)
-  index="$(git -C "$ROOT" rev-parse --absolute-git-dir)/index"
-  if [ -f "$index" ]; then cp "$index" "$dir/index"; fi
-  GIT_INDEX_FILE="$dir/index" git -C "$ROOT" add -A
-  tree="$(GIT_INDEX_FILE="$dir/index" git -C "$ROOT" write-tree)"
-  git -C "$ROOT" archive "$tree" | tar -x -C "$dir/workspace"
-
-  # What changed since the base branch.
-  : > "$dir/changes/changes.diff"
-  : > "$dir/changes/changed-files"
-  if [ -n "$base" ] && since="$(git -C "$ROOT" merge-base "$base" HEAD 2>/dev/null)"; then
-    git -C "$ROOT" diff --no-color "$since" "$tree" > "$dir/changes/changes.diff"
-    git -C "$ROOT" diff --name-only "$since" "$tree" > "$dir/changes/changed-files"
-  else
-    echo "harnessw: no main branch to compare with, so the checks see no changes (use --base REF)" >&2
-  fi
-
-  # shellcheck disable=SC2046 # common_opts is word-split on purpose
-  if docker run $(common_opts) -v "$dir/workspace:/workspace" -w /workspace -v "$dir/changes:/harness:ro" \
-      -e "SOURCE_DATE_EPOCH=$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || echo 0)" \
-      -e "HARNESS_ALLOW_BUILD_CHANGES=$allow" \
-      "$REF" harness-verify </dev/null; then
-    echo "harnessw: verify passed" >&2
-  else
-    status=$?
-    echo "harnessw: verify FAILED" >&2
-    exit "$status"
-  fi
 }
 
 # doctor: start the sandbox without Claude. The entrypoint sets up and checks
@@ -241,7 +177,6 @@ case "${1:-}" in
   version) load_props; echo "$VARIANT $VERSION ($REF)" ;;
   pin) shift; load_props; pin "$@" ;;
   doctor) load_props; ensure_image; doctor ;;
-  verify) shift; load_props; ensure_image; verify "$@" ;;
   prune) load_props; prune ;;
   uninstall) uninstall ;;
   --) shift; load_props; ensure_image; run harness-claude "$@" ;;

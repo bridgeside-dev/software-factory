@@ -81,17 +81,8 @@ main() {
 
   # Copy harnessw out of the pinned image without running it, so the wrapper
   # always matches the sandbox.
-  # Likewise the CI workflow that runs ./harnessw verify, unless the repository
-  # already has one (so local changes to it are kept).
   cid="$(docker create "$ref")"
   docker cp "$cid:/opt/harness/wrapper/harnessw" "$root/harnessw" >/dev/null
-  workflow="$root/.github/workflows/harness-verify.yml"
-  if [ ! -f "$workflow" ]; then
-    mkdir -p "$(dirname "$workflow")"
-    docker cp "$cid:/opt/harness/wrapper/harness-verify.yml" "$workflow" >/dev/null 2>&1 \
-      && say "added ${workflow#"$root"/}: make its \"verify\" job a required status check for main" \
-      || rmdir -p "$(dirname "$workflow")" 2>/dev/null || true
-  fi
   docker rm "$cid" >/dev/null
   chmod 0755 "$root/harnessw"
 
@@ -113,14 +104,25 @@ EOF
 
   # Let the variant pin the project's build tool and dependencies where they
   # aren't yet (for java: wrapper checksums, Gradle verification metadata), so
-  # ./harnessw verify passes. It runs in the sandbox, like a session.
+  # the checks (/verify) pass. It runs in the sandbox, like a session.
   linux=""
   if [ "$(uname -s)" = Linux ]; then linux="-e HARNESS_UID=$(id -u) -e HARNESS_GID=$(id -g)"; fi
   # shellcheck disable=SC2086 # $linux is word-split on purpose
   docker run --rm --cap-add=NET_ADMIN --cap-add=NET_RAW --security-opt=no-new-privileges $linux \
       -v "harness-cache-$variant:/cache" -v "$root:/workspace" -w /workspace "$ref" \
       bash -c 'if [ -x /usr/local/lib/harness/setup ]; then exec /usr/local/lib/harness/setup; fi' >&2 \
-    || say "warning: couldn't pin the project's dependencies; ./harnessw verify will say what's missing"
+    || say "warning: couldn't pin the project's dependencies; /verify will say what's missing"
+
+  if [ ! -d "$root/requirements" ]; then
+    mkdir "$root/requirements"
+    cat > "$root/requirements/README.md" <<'EOF'
+# Requirements
+
+What this repository's code is required to do: one Markdown file per feature
+or area. People write and change these; the agent can't. In a Claude session,
+/review reviews a change against them.
+EOF
+  fi
 
   if [ ! -f "$root/.harness/allowed-domains.txt" ]; then
     cat > "$root/.harness/allowed-domains.txt" <<'EOF'
@@ -130,7 +132,7 @@ EOF
 EOF
   fi
 
-  say "harnessw: pinned $variant $resolved_version (commit harnessw, .harness/ and .github/)"
+  say "harnessw: pinned $variant $resolved_version (commit harnessw, .harness/ and requirements/)"
 }
 
 main "$@"

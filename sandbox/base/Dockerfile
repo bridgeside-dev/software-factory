@@ -35,7 +35,7 @@ RUN set -eu; \
     chmod 0755 /usr/local/bin/claude; \
     /usr/local/bin/claude --version
 
-# gitleaks, for ./harnessw verify's secrets check: pinned version, checksum verified.
+# gitleaks, for the secrets check: pinned version, checksum verified.
 ARG GITLEAKS_VERSION=8.30.1
 ARG GITLEAKS_SHA256_X64=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 ARG GITLEAKS_SHA256_ARM64=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
@@ -74,7 +74,12 @@ COPY config/CLAUDE.md                           /etc/harness/claude.d/00-base.md
 COPY sandbox/base/entrypoint.sh                  /usr/local/bin/harness-entrypoint
 COPY sandbox/base/harness-claude.sh              /usr/local/bin/harness-claude
 COPY sandbox/base/harness-verify.sh              /usr/local/bin/harness-verify
+COPY sandbox/base/harness-review.sh              /usr/local/bin/harness-review
+COPY config/review/                              /etc/harness/review/
+# /verify and /review: managed skills, so every repository gets them.
+COPY config/skills/                              /etc/claude-code/.claude/skills/
 COPY sandbox/base/diff-lines.sh                  /usr/local/lib/harness/diff-lines
+COPY sandbox/base/prepare-changes.sh             /usr/local/lib/harness/prepare-changes
 COPY sandbox/base/is-protected.sh                /usr/local/lib/harness/is-protected
 COPY sandbox/base/hooks/                         /usr/local/lib/harness/hooks/
 COPY sandbox/base/checks/                        /usr/local/lib/harness/checks/
@@ -82,7 +87,6 @@ COPY sandbox/base/protected-files.txt            /etc/harness/protected-files.d/
 # The wrapper ships inside the image so installs and pins copy the exact
 # wrapper that matches (and is verified by) the pinned digest.
 COPY wrapper/harnessw                           /opt/harness/wrapper/harnessw
-COPY wrapper/harness-verify.yml                 /opt/harness/wrapper/harness-verify.yml
 
 ENV CLAUDE_CONFIG_DIR=/home/agent/.claude
 

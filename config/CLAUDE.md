@@ -13,4 +13,5 @@ You are running inside the software-factory sandbox container.
 - `/cache` is a persistent volume for package-manager caches.
 - Hooks enforce quality: build files, dependency pins, CI and `.harness/`
   can't be edited (ask the user); edited files are linted; and you can't
-  finish until the `./harnessw verify` checks pass. Fix what they report.
+  finish until the checks pass. Run them yourself with /verify, and fix what
+  they report.

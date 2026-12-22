@@ -1,6 +1,9 @@
-# Files that control how the code is built and checked. A change to any of
-# them fails ./harnessw verify unless run with --allow-build-changes.
+# Files only a human should change: how the code is built and checked, and
+# what it's required to do. A change to any of them fails the checks unless
+# the session was started with HARNESS_ALLOW_PROTECTED_CHANGES=1.
 .github/*
+# The requirements the code is reviewed against.
+requirements/*
 # The repository's own checks and rules.
 .harness/verify
 .harness/checks/*

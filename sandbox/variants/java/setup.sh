@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pins a Java project's build tool and dependencies where they aren't pinned
-# yet, so ./harnessw verify's pinned-dependencies check passes. Run in the
+# yet, so the pinned-dependencies check passes. Run in the
 # sandbox by the installer (and ./harnessw pin). Leaves existing pins alone.
 set -euo pipefail
 cd /workspace

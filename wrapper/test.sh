@@ -74,11 +74,16 @@ hooks=/usr/local/lib/harness/hooks
 exits() { local want="$1"; shift; set +e; "$@" >/dev/null 2>&1; local got=$?; set -e; [ "$got" = "$want" ] || { echo "FAIL (in sandbox): $* exited $got, expected $want" >&2; exit 1; }; }
 exits 2 "$hooks/protect-files.sh" <<<'{"tool_input":{"file_path":"/workspace/.github/workflows/ci.yml"}}'
 exits 0 "$hooks/protect-files.sh" <<<'{"tool_input":{"file_path":"/workspace/src/Hello.java"}}'
+exits 2 "$hooks/protect-files.sh" <<<'{"tool_input":{"file_path":"/workspace/requirements/greeting.md"}}'
 printf 'class Bad { boolean same(String a, String b) { return a == b; } }\n' > /tmp/Bad.java
 if [ -x /usr/local/lib/harness/lint-file ]; then lint_exit=2; else lint_exit=0; fi
 exits "$lint_exit" "$hooks/lint-edit.sh" <<<'{"tool_input":{"file_path":"/tmp/Bad.java"}}'
 exits 2 "$hooks/verify-before-stop.sh" <<<'{}'   # nothing to build yet, so finishing is blocked
 EOF
+
+# in_sandbox CMD: run CMD in the session sandbox harnessw starts (via the shim),
+# the way /verify and /review run harness-verify and harness-review.
+in_sandbox() { PATH="$work/shim:$PATH" TEST_CMD="$1" ./harnessw; }
 
 commit_all() { git add -A && git -c user.name=e2e -c user.email=e2e@example.com commit -q -m "$1"; }
 
@@ -114,6 +119,7 @@ write_maven_project() {
   </build>
 </project>
 POM
+  echo target/ > .gitignore
   cat > src/test/java/e2e/E2eTest.java <<'JAVA'
 package e2e;
 
@@ -133,7 +139,7 @@ JAVA
 # expect_failed CHECK...: verify must fail, reporting each CHECK as FAILED.
 expect_failed() {
   local out
-  if out="$(./harnessw verify 2>&1)"; then echo "$out"; fail "verify passed; expected $* to fail"; fi
+  if out="$(in_sandbox harness-verify 2>&1)"; then echo "$out"; fail "verify passed; expected $* to fail"; fi
   for check in "$@"; do
     grep -q "^FAILED  $check" <<<"$out" || { echo "$out"; fail "verify didn't report $check as FAILED"; }
   done
@@ -144,7 +150,7 @@ test_verify() {
   if [ "$v" = java ]; then
     write_maven_project
     commit_all "maven project"
-    ./harnessw verify || fail "$v: verify failed on a clean Maven project"
+    in_sandbox harness-verify || fail "$v: verify failed on a clean Maven project"
 
     # A change that removes a test, adds a secret and edits the build fails all three checks.
     git checkout -q -b weaken
@@ -153,9 +159,9 @@ test_verify() {
     sed -i.bak 's|<version>1</version>|<version>2</version>|' pom.xml && rm pom.xml.bak
     commit_all "weaken"
     expect_failed tests-not-weakened secrets protected-files
-    # After review, build changes can be allowed (the other checks still fail).
-    out="$(./harnessw verify --allow-build-changes 2>&1)" || true
-    grep -q '^ok      protected-files' <<<"$out" || { echo "$out"; fail "--allow-build-changes didn't allow the pom.xml change"; }
+    # A session started with HARNESS_ALLOW_PROTECTED_CHANGES=1 allows them (the other checks still fail).
+    out="$(HARNESS_ALLOW_PROTECTED_CHANGES=1 in_sandbox harness-verify 2>&1)" || true
+    grep -q '^ok      protected-files' <<<"$out" || { echo "$out"; fail "HARNESS_ALLOW_PROTECTED_CHANGES=1 didn't allow the pom.xml change"; }
     git checkout -q main
 
     # PMD findings, and suppressing them, fail static analysis; a repository's own
@@ -177,6 +183,13 @@ JAVA
     echo '// TODO' >> src/main/java/e2e/Bad.java
     commit_all "lint"
     expect_failed static-analysis "repo: no-todo"
+    # review runs the council on the change; with a fake key the
+    # reviewers can't log in, so it reports that it couldn't complete (exit 2).
+    set +e
+    in_sandbox harness-review >/dev/null 2>&1
+    status=$?
+    set -e
+    [ "$status" = 2 ] || fail "$v: review with a bad key exited $status, expected 2"
     git checkout -q main
 
     # A test that uses the network passes online but fails the offline second build.
@@ -195,15 +208,15 @@ JAVA
   # shellcheck disable=SC2016 # expanded in the sandbox
   echo 'test "$TZ" = UTC && test "$LANG" = C.UTF-8 && test -n "$SOURCE_DATE_EPOCH"' > .harness/verify
   commit_all "harness verify"
-  ./harnessw verify || fail "$v: verify failed with a passing .harness/verify"
+  in_sandbox harness-verify || fail "$v: verify failed with a passing .harness/verify"
   # Uncommitted changes count; files .gitignore excludes don't.
   echo 'exit 1' > .harness/verify
-  refute ./harnessw verify
+  refute in_sandbox harness-verify
   git checkout -q -- .harness/verify
-  printf 'ignored.txt\n' > .gitignore && printf 'token = ghp_%s\n' 0123456789abcdefABCDEF0123456789abcd > ignored.txt
+  printf 'ignored.txt\n' >> .gitignore && printf 'token = ghp_%s\n' 0123456789abcdefABCDEF0123456789abcd > ignored.txt
   commit_all "ignore"
   git checkout -q -b ignored && printf 'token = ghp_%s\n' fedcba9876543210FEDCBA9876543210dcba > ignored.txt
-  ./harnessw verify || fail "$v: verify included a git-ignored file"
+  in_sandbox harness-verify || fail "$v: verify included a git-ignored file"
   git checkout -q main
 }
 
@@ -214,7 +227,7 @@ test_variant() {
 
   sh "$SRC/installer/install.sh" --image "$PREFIX" --variant "$v" --version "$TAG"
   test -x harnessw || fail "$v: harnessw not installed"
-  test -f .github/workflows/harness-verify.yml || fail "$v: CI workflow not installed"
+  test -f requirements/README.md || fail "$v: requirements/ not created"
   grep -qx "variant=$v" .harness/wrapper.properties || fail "$v: variant not pinned"
   digest="$(sed -n 's/^digest=//p' .harness/wrapper.properties)"
 
@@ -280,7 +293,7 @@ class HelloTest { @org.junit.jupiter.api.Test void runs() {} }
 JAVA
   sh "$SRC/installer/install.sh" --image "$PREFIX" --variant java --version "$TAG"
   test -f gradle/verification-metadata.xml || fail "install didn't pin the Gradle dependencies"
-  ./harnessw verify --allow-build-changes || fail "verify failed on a Gradle project the installer pinned"
+  HARNESS_ALLOW_PROTECTED_CHANGES=1 in_sandbox harness-verify || fail "verify failed on a Gradle project the installer pinned"
   cd "$SRC"
   echo "--- ok: java setup on a Gradle project"
 }
