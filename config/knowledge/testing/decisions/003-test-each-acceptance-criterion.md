@@ -11,4 +11,5 @@ covers. Edge cases and failures the requirement implies get tests too.
 code runs.
 
 **How it's checked.** By the `test-reviewer` and `requirements-reviewer` in
-`/review`.
+`/review`. For java, `/verify` also fails new tests that pass without the
+change's code.

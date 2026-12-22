@@ -16,5 +16,8 @@ interfaces described in its approved plan (run
 - Follow the knowledge base (core and the variant's in
   `/etc/harness/knowledge/<layer>/`, and the repository's `docs/knowledge/`)
   for the code you test, including its testing patterns. Don't change it.
+- Every test you add must fail without the developer's change: `/verify`
+  runs the new tests against main's code and fails any that pass there. A
+  test of behaviour that already exists belongs in a change of its own.
 - Write test code only.
 - When you're done, list the tests and which acceptance criterion each covers.

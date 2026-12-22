@@ -147,6 +147,39 @@ class E2eTest {
 JAVA
 }
 
+# write_greeter BODY: src/main/java/e2e/Greeter.java, whose greet(name) runs BODY.
+write_greeter() {
+  mkdir -p src/main/java/e2e
+  cat > src/main/java/e2e/Greeter.java <<JAVA
+package e2e;
+
+public final class Greeter {
+  private Greeter() {}
+
+  public static String greet(String name) {
+    $1
+  }
+}
+JAVA
+}
+
+# write_greeter_test CLASS METHOD ASSERTION: a JUnit test class with one test.
+write_greeter_test() {
+  cat > "src/test/java/e2e/$1.java" <<JAVA
+package e2e;
+
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+
+class $1 {
+  @Test
+  void $2() {
+    $3
+  }
+}
+JAVA
+}
+
 # expect_failed CHECK...: verify must fail, reporting each CHECK as FAILED.
 expect_failed() {
   local out
@@ -210,6 +243,22 @@ JAVA
     sed -i.bak 's|void runsInUtc() {|void runsInUtc() throws Exception {|' src/test/java/e2e/E2eTest.java && rm src/test/java/e2e/E2eTest.java.bak
     commit_all "network test"
     expect_failed build
+    git checkout -q main
+
+    # New tests must fail on main's code: a change to Greeter whose new test
+    # fails without it passes, and a new test that passes without it is reported.
+    write_greeter 'return "Hi, " + name;'
+    commit_all "greeter"
+    git checkout -q -b gate
+    write_greeter 'return "Hello, " + name + "!";'
+    write_greeter_test GreeterTest greetsWithHello 'Assertions.assertEquals("Hello, Ada!", Greeter.greet("Ada"));'
+    commit_all "greet with hello"
+    in_sandbox harness-verify || fail "$v: verify failed with a new test that fails on main"
+    write_greeter_test GreeterNameTest greetsByName 'Assertions.assertTrue(Greeter.greet("Ada").contains("Ada"));'
+    commit_all "a test that passes on main"
+    if out="$(in_sandbox harness-verify 2>&1)"; then echo "$out"; fail "$v: verify passed with a new test that passes on main"; fi
+    grep -q 'GreeterNameTest#greetsByName' <<<"$out" || { echo "$out"; fail "$v: the test that passes on main wasn't reported"; }
+    refute grep -q greetsWithHello <<<"$out"
     git checkout -q main
   else
     commit_all "initial"
