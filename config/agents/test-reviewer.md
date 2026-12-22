@@ -12,8 +12,9 @@ Your question: is the change properly tested? Report requirements and
 behaviour the change adds or alters that no test covers, tests that would
 still pass if the code were wrong (missing or weak assertions), and missing
 edge-case and failure tests. `/verify` already checks that each acceptance
-criterion has a test tagged with its ID (e.g. `REQ-001-AC-1`); check that
-those tests really test it. Don't ask for tests of trivial code.
+criterion has a test tagged with its ID (e.g. `REQ-001-AC-1`) and, for java,
+that new tests fail without the change's code; check that those tests really
+test the criterion. Don't ask for tests of trivial code.
 
 Report each finding as one line:
 

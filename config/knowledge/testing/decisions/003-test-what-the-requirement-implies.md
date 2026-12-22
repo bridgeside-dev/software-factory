@@ -11,4 +11,5 @@ too.
 **Why.** Passing tests then mean the requirement is met, not just that the
 code runs.
 
-**How it's checked.** By the `test-reviewer` in `/review`.
+**How it's checked.** By the `test-reviewer` in `/review`. For java, `/verify`
+also fails new tests that pass without the change's code.
