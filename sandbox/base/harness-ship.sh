@@ -14,6 +14,11 @@ cd /workspace || exit 1
 /usr/local/lib/harness/approved-plan "$id" >/dev/null || die "the plan for $id isn't approved"
 [ "$(git branch --show-current)" = "$branch" ] || die "check out $branch first"
 [ -z "$(git status --porcelain)" ] || die "commit or discard the uncommitted changes first"
+# Knowledge changes are approved by merging a plan that proposes them, not
+# shipped alongside the code.
+if [ -n "$(git diff --name-only "$(/usr/local/lib/harness/approved-ref)...$branch" -- docs/knowledge)" ]; then
+  die "$branch changes docs/knowledge/: propose knowledge changes with /plan, and approve them by merging the plan"
+fi
 
 echo "--- checks"
 harness-verify || die "the checks failed; fix them before shipping"

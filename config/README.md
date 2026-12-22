@@ -18,6 +18,7 @@ Each piece of work is a requirement with an ID, and its documents live in the re
 docs/requirements/REQ-001.md   # what's needed and its acceptance criteria; written by people, protected
 docs/plans/REQ-001.md          # how it will be built; written by /plan, approved by merging it into main
 docs/reviews/REQ-001.md        # the latest /review report
+docs/knowledge/                # design decisions and patterns, by topic (below)
 ```
 
 | Command | What it does |
@@ -28,6 +29,23 @@ docs/reviews/REQ-001.md        # the latest /review report
 | `/ship REQ-001` | The final gate, a script rather than instructions to Claude: the plan must be approved, everything committed, and the checks and a **fresh** review must pass. Then it merges `req/REQ-001` into `main`; you push. |
 
 The approved plan is the one on `main` (`origin/main` if the repository has a remote, which the sandbox can't push to), so changing it on a branch doesn't change what was approved. Only you can start these commands; Claude won't on its own (except `/verify`).
+
+## The knowledge base
+
+`docs/knowledge/` collects design decisions and patterns by topic, so work follows what's already been decided:
+
+```
+docs/knowledge/README.md                    # the index: one line per topic
+docs/knowledge/<topic>/README.md            # description: and applies-to: front matter, then a summary
+docs/knowledge/<topic>/decisions/*.md       # context, decision, why, how it's enforced
+docs/knowledge/<topic>/patterns/*.md        # when to use it, with an example
+docs/knowledge/<topic>/checks/*.sh          # optional: checks /verify runs
+docs/knowledge/<topic>/pmd.xml              # optional (java): extra PMD rules
+```
+
+- **Progressive disclosure.** The index is added to Claude's instructions in every session. The first time Claude edits a file a topic's `applies-to` patterns cover, the edit is held back once and Claude is told to read that topic first.
+- **Enforcement.** A topic's `checks/*.sh` run in `/verify` (as `topic: <topic>/<check>`) and its `pmd.xml` rules join PMD. Decisions no script can check are covered by the `conformance` reviewer in `/review`.
+- **Growth and approval.** `/plan` proposes new decisions and patterns on its branch; merging the plan into `main` approves them. Only the version on `main` is used for disclosure and checks, so editing it on a branch changes nothing, and `/ship` refuses a build branch that changes `docs/knowledge/`.
 
 ## /verify
 
@@ -46,14 +64,15 @@ Runs the deterministic checks on the working tree (as `git add -A` would commit 
 
 ## /review
 
-A council of reviewers reviews the change against the requirement (`docs/requirements/<ID>.md`) and its approved plan. Each is a separate Claude with a clean context (no session history or memory) in read-only plan mode, and one brief: **requirements** (gaps, partial or wrong implementations), **gold-plating** (anything not asked for, unneeded complexity) and **tests** (untested behaviour, weak assertions). They run in parallel. A **judge** then checks every finding against the code, merges duplicates, drops what it can't confirm, and reports what's blocking and what's advisory, with a verdict. A repository can add reviewers as `.harness/review/*.md`.
+A council of reviewers reviews the change against the requirement (`docs/requirements/<ID>.md`) and its approved plan. Each is a separate Claude with a clean context (no session history or memory) in read-only plan mode, and one brief: **requirements** (gaps, partial or wrong implementations), **gold-plating** (anything not asked for, unneeded complexity), **tests** (untested behaviour, weak assertions) and **conformance** (going against the knowledge base). They run in parallel. A **judge** then checks every finding against the code, merges duplicates, drops what it can't confirm, and reports what's blocking and what's advisory, with a verdict. A repository can add reviewers as `.harness/review/*.md`.
 
 ## Hooks
 
-Three hooks run in every session, and a repository can't turn them off (its own hooks in `.claude/settings.json` run too). The scripts are in [`sandbox/base/hooks/`](../sandbox/base/hooks).
+Four hooks run in every session, and a repository can't turn them off (its own hooks in `.claude/settings.json` run too). The scripts are in [`sandbox/base/hooks/`](../sandbox/base/hooks).
 
 | Hook | When | What it does |
 |------|------|--------------|
+| `read-topic.sh` | before Claude edits a file | The first edit of a file a knowledge topic covers is held back once, and Claude is told to read the topic. |
 | `protect-files.sh` | before Claude edits a file | Blocks edits to protected files, unless the session was started with `HARNESS_ALLOW_PROTECTED_CHANGES=1`. Files changed by shell commands aren't seen here; the checks catch those. |
 | `lint-edit.sh` | after Claude edits a file | Runs the variant's linter (java: PMD) on that file and shows Claude the findings. |
 | `verify-before-stop.sh` | when Claude tries to finish | Runs `/verify`'s checks; if any fail, Claude has to keep working. Claude Code gives up after several attempts in a row. Skipped if nothing changed since the last pass. |

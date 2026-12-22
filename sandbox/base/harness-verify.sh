@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs the checks (/verify in a Claude session, and the Stop hook) on the
-# repository in /workspace. Each check is a script: first the
-# harness's in /usr/local/lib/harness/checks/ (base and variants add their
-# own), then the repository's own in .harness/checks/, each in name order. A check exits non-zero and says why if it fails; its output is
+# repository in /workspace. Each check is a script: first the harness's in
+# /usr/local/lib/harness/checks/ (base and variants add their own), then the
+# repository's own in .harness/checks/, then the approved knowledge base's in
+# docs/knowledge/<topic>/checks/ (from main; see approved-knowledge). A check exits non-zero and says why if it fails; its output is
 # only shown then. Every check runs; the exit status is 1 if any failed.
 #
 # Checks that look at what changed read changes.diff and changed-files in
@@ -20,12 +21,16 @@ export HARNESS_CHANGES TZ=UTC LANG=C.UTF-8 LC_ALL=C.UTF-8 CI=true
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || echo 0)}"
 umask 022
 
+knowledge="$(mktemp -d)"
+/usr/local/lib/harness/approved-knowledge "$knowledge"
+
 failed=0
-for check in /usr/local/lib/harness/checks/*.sh .harness/checks/*.sh; do
+for check in /usr/local/lib/harness/checks/*.sh .harness/checks/*.sh "$knowledge"/docs/knowledge/*/checks/*.sh; do
   if [ ! -f "$check" ]; then continue; fi
   name="$(basename "$check" .sh)"
   name="${name#[0-9][0-9]-}"
   if [[ "$check" == .harness/* ]]; then name="repo: $name"; fi
+  if [[ "$check" == "$knowledge"/* ]]; then name="topic: $(basename "$(dirname "$(dirname "$check")")")/$name"; fi
   # Run with bash: a repository's check may not have its executable bit set.
   if out="$(bash "$check" 2>&1)"; then
     echo "ok      $name"

@@ -8,7 +8,7 @@ target-repo/
 ├── .harness/
 │   ├── wrapper.properties    # the pin; optional cpus= and memory= limits
 │   └── allowed-domains.txt   # extra domains the sandbox may reach
-└── docs/requirements/        # what the code must do (see the development process in config/)
+└── docs/                     # requirements, plans, reviews and the knowledge base (see config/)
 ```
 
 ## Commands

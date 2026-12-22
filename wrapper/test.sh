@@ -85,6 +85,17 @@ EOF
 # the way /verify and /review run harness-verify and harness-review.
 in_sandbox() { PATH="$work/shim:$PATH" TEST_CMD="$1" ./harnessw; }
 
+# In the sandbox: the first edit of a file the knowledge topic covers is held
+# back once (exit 2); making it again goes ahead.
+read -r -d '' TOPIC_HOOK_CHECK <<'EOF' || true
+hook=/usr/local/lib/harness/hooks/read-topic.sh
+edit='{"tool_input":{"file_path":"/workspace/src/A.java"}}'
+set +e
+"$hook" <<<"$edit" 2>/dev/null; first=$?
+"$hook" <<<"$edit" 2>/dev/null; second=$?
+[ "$first" = 2 ] && [ "$second" = 0 ]
+EOF
+
 commit_all() { git add -A && git -c user.name=e2e -c user.email=e2e@example.com commit -q -m "$1"; }
 
 # A Maven project with one JUnit test, which checks verify's timezone.
@@ -221,6 +232,8 @@ JAVA
   test_ship
 }
 
+ship() { in_sandbox "PATH=/workspace/.fake:\$PATH FAKE_VERDICT=$1 harness-ship REQ-001"; }
+
 # /build starts only with an approved plan, and /ship merges req/<ID> into
 # main only when the plan is approved (on main),
 # everything is committed, and the checks and a fresh review pass. A stand-in
@@ -237,15 +250,26 @@ esac
 FAKE
   chmod +x .fake/claude
   echo .fake/ >> .gitignore
-  commit_all "requirement"
+  # A knowledge topic covering src/, with a check that fails on FORBIDDEN.
+  mkdir -p docs/knowledge/style/checks
+  printf -- '---\ndescription: test topic\napplies-to: src/*\n---\n# style\n' > docs/knowledge/style/README.md
+  echo '! grep -rq FORBIDDEN src 2>/dev/null' > docs/knowledge/style/checks/no-forbidden.sh
+  commit_all "requirement and knowledge"
   # /build won't start without an approved plan; then it switches to req/REQ-001.
   refute in_sandbox "harness-build REQ-001"
   echo '# Plan' > docs/plans/REQ-001.md && commit_all "approve plan"   # merged into main
   in_sandbox "harness-build REQ-001" >/dev/null || fail "build didn't start with an approved plan"
   [ "$(git branch --show-current)" = req/REQ-001 ] || fail "build didn't switch to req/REQ-001"
+  in_sandbox "$TOPIC_HOOK_CHECK" || fail "the knowledge topic wasn't disclosed once on the first edit"
+  # Topic checks come from main, so weakening one on the branch doesn't help,
+  # and /ship refuses a build branch that changes docs/knowledge/.
+  mkdir -p src && echo FORBIDDEN > src/x.txt && echo true > docs/knowledge/style/checks/no-forbidden.sh
+  commit_all "break the topic"
+  expect_failed "topic: style/no-forbidden"
+  refute ship pass
+  rm src/x.txt && git checkout -q main -- docs/knowledge && commit_all "undo"
   echo change > change.txt
   commit_all "change"
-  ship() { in_sandbox "PATH=/workspace/.fake:\$PATH FAKE_VERDICT=$1 harness-ship REQ-001"; }
   echo dirty > dirty.txt && refute ship pass && rm dirty.txt   # uncommitted changes
   refute ship fail                                  # the review finds something blocking
   ship pass || fail "ship didn't merge an approved, passing change"

@@ -11,18 +11,38 @@
     "PreToolUse": [
       {
         "matcher": "Edit|Write|NotebookEdit",
-        "hooks": [{ "type": "command", "command": "/usr/local/lib/harness/hooks/protect-files.sh" }]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/lib/harness/hooks/protect-files.sh"
+          },
+          {
+            "type": "command",
+            "command": "/usr/local/lib/harness/hooks/read-topic.sh"
+          }
+        ]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write",
-        "hooks": [{ "type": "command", "command": "/usr/local/lib/harness/hooks/lint-edit.sh" }]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/lib/harness/hooks/lint-edit.sh"
+          }
+        ]
       }
     ],
     "Stop": [
       {
-        "hooks": [{ "type": "command", "command": "/usr/local/lib/harness/hooks/verify-before-stop.sh", "timeout": 1800 }]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/lib/harness/hooks/verify-before-stop.sh",
+            "timeout": 1800
+          }
+        ]
       }
     ]
   }

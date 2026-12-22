@@ -135,6 +135,34 @@ approved plan, /review REQ-001 writes docs/reviews/REQ-001.md, and
 EOF
   fi
 
+  if [ ! -d "$root/docs/knowledge" ]; then
+    mkdir -p "$root/docs/knowledge"
+    cat > "$root/docs/knowledge/README.md" <<'EOF'
+# Knowledge base
+
+Design decisions and patterns, by topic. Claude reads this index in every
+session, and a topic's README.md the first time it edits a file the topic
+covers. /plan proposes additions on its branch; merging the plan into main
+approves them. Only the version on main is used to check work.
+
+Each topic is a folder:
+
+    <topic>/README.md        front matter, then a summary linking its decisions and patterns:
+                               ---
+                               description: <one line>
+                               applies-to: <path patterns, e.g. src/main/java/**/db/**>
+                               ---
+    <topic>/decisions/*.md   one decision each: context, decision, why, how it's enforced
+    <topic>/patterns/*.md    one pattern each: when to use it, with an example
+    <topic>/checks/*.sh      optional: checks /verify runs (exit non-zero to fail)
+    <topic>/pmd.xml          optional (java): extra PMD rules
+
+## Topics
+
+None yet.
+EOF
+  fi
+
   if [ ! -f "$root/.harness/allowed-domains.txt" ]; then
     cat > "$root/.harness/allowed-domains.txt" <<'EOF'
 # Extra domains this repository's sandbox may reach, one per line.

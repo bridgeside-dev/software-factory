@@ -77,7 +77,9 @@ COPY sandbox/base/harness-verify.sh              /usr/local/bin/harness-verify
 COPY sandbox/base/harness-review.sh              /usr/local/bin/harness-review
 COPY sandbox/base/harness-build.sh               /usr/local/bin/harness-build
 COPY sandbox/base/harness-ship.sh                /usr/local/bin/harness-ship
+COPY sandbox/base/approved-ref.sh                /usr/local/lib/harness/approved-ref
 COPY sandbox/base/approved-plan.sh               /usr/local/lib/harness/approved-plan
+COPY sandbox/base/approved-knowledge.sh          /usr/local/lib/harness/approved-knowledge
 COPY config/review/                              /etc/harness/review/
 # The commands (/plan, /build, /review, /ship, /verify) and the build's
 # subagents, managed so every repository gets them.

@@ -27,8 +27,14 @@ done
 export HTTP_PROXY=http://127.0.0.1:3128 HTTPS_PROXY=http://127.0.0.1:3128 NO_PROXY=localhost,127.0.0.1,::1
 export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY"
 
-# Claude's instructions: the base CLAUDE.md plus the variant's.
+# Claude's instructions: the base CLAUDE.md plus the variant's, and the
+# repository's knowledge-base index (the first level of its progressive
+# disclosure).
 cat /etc/harness/claude.d/*.md > /etc/claude-code/CLAUDE.md
+if [ -f /workspace/docs/knowledge/README.md ]; then
+  { echo; echo "## This repository's knowledge base (docs/knowledge/README.md)"; echo
+    cat /workspace/docs/knowledge/README.md; } >> /etc/claude-code/CLAUDE.md
+fi
 
 # Mark first-run setup, folder trust and the API key as accepted, so Claude
 # starts without prompts. Merged into the saved state, which persists in a
