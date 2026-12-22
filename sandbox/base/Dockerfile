@@ -84,6 +84,7 @@ COPY sandbox/base/approved-knowledge.sh          /usr/local/lib/harness/approved
 # subagents, managed so every repository gets them.
 COPY config/skills/                              /etc/claude-code/.claude/skills/
 COPY config/agents/                              /etc/claude-code/.claude/agents/
+COPY config/knowledge/                           /etc/harness/knowledge/core/
 COPY sandbox/base/diff-lines.sh                  /usr/local/lib/harness/diff-lines
 COPY sandbox/base/prepare-changes.sh             /usr/local/lib/harness/prepare-changes
 COPY sandbox/base/is-protected.sh                /usr/local/lib/harness/is-protected

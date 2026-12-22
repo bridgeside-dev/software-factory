@@ -113,58 +113,6 @@ EOF
       bash -c 'if [ -x /usr/local/lib/harness/setup ]; then exec /usr/local/lib/harness/setup; fi' >&2 \
     || say "warning: couldn't pin the project's dependencies; /verify will say what's missing"
 
-  if [ ! -d "$root/docs/requirements" ]; then
-    mkdir -p "$root/docs/requirements"
-    cat > "$root/docs/requirements/README.md" <<'EOF'
-# Requirements
-
-A requirement says what the code must do, and how you'll know it's done (its
-acceptance criteria: things that must be true, written so they can be
-tested). There's one file per requirement, named by its ID, e.g. REQ-001.md.
-People write these; the agent can't change them.
-
-    # REQ-001: <title>
-
-    Why it's needed, and any context.
-
-    ## Acceptance criteria
-    - <something that must be true, and can be tested>
-
-In a Claude session: /plan REQ-001 writes docs/plans/REQ-001.md on a branch,
-and merging that plan into main approves it. /build REQ-001 implements the
-approved plan, /review REQ-001 writes docs/reviews/REQ-001.md, and
-/ship REQ-001 merges the work into main once the checks and a fresh review pass.
-EOF
-  fi
-
-  if [ ! -d "$root/docs/knowledge" ]; then
-    mkdir -p "$root/docs/knowledge"
-    cat > "$root/docs/knowledge/README.md" <<'EOF'
-# Knowledge base
-
-Design decisions and patterns, by topic. Claude reads this index in every
-session, and a topic's README.md the first time it edits a file the topic
-covers. /plan proposes additions on its branch; merging the plan into main
-approves them. Only the version on main is used to check work.
-
-Each topic is a folder:
-
-    <topic>/README.md        front matter, then a summary linking its decisions and patterns:
-                               ---
-                               description: <one line>
-                               applies-to: <path patterns, e.g. src/main/java/**/db/**>
-                               ---
-    <topic>/decisions/*.md   one decision each: context, decision, why, how it's enforced
-    <topic>/patterns/*.md    one pattern each: when to use it, with an example
-    <topic>/checks/*.sh      optional: checks /verify runs (exit non-zero to fail)
-    <topic>/pmd.xml          optional (java): extra PMD rules
-
-## Topics
-
-None yet.
-EOF
-  fi
-
   if [ ! -f "$root/.harness/allowed-domains.txt" ]; then
     cat > "$root/.harness/allowed-domains.txt" <<'EOF'
 # Extra domains this repository's sandbox may reach, one per line.
@@ -173,7 +121,7 @@ EOF
 EOF
   fi
 
-  say "harnessw: pinned $variant $resolved_version (commit harnessw, .harness/ and docs/)"
+  say "harnessw: pinned $variant $resolved_version (commit harnessw and .harness/)"
 }
 
 main "$@"

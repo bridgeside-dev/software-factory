@@ -23,7 +23,7 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (it r
 ```sh
 # Add the wrapper, and commit it
 curl -fsSL https://raw.githubusercontent.com/bridgeside-dev/software-factory/main/installer/install.sh | sh -s -- --variant java
-git add harnessw .harness docs && git commit -m "Add software-factory sandbox"
+git add harnessw .harness && git commit -m "Add software-factory sandbox"
 
 # Log Claude in: create a token for your subscription with `claude setup-token`
 export CLAUDE_CODE_OAUTH_TOKEN=...

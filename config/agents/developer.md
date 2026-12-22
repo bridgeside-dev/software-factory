@@ -8,8 +8,9 @@ approved plan (run `/usr/local/lib/harness/approved-plan <ID>` to read it).
 
 - Do what the plan says, and nothing it doesn't: no extra features, options or
   abstractions.
-- Follow the knowledge base (`docs/knowledge/`): the decisions and patterns of
-  every topic that covers the code you change. You'll be pointed to a topic
+- Follow the knowledge base, all three layers: core and the variant's
+  (`/etc/harness/knowledge/<layer>/`) and the repository's (`docs/knowledge/`).
+  Read every topic that covers the code you change. You'll be pointed to a topic
   the first time you edit a file it covers. Don't change `docs/knowledge/`;
   knowledge changes are proposed with `/plan`.
 - Write production code only. Don't write or change tests; the tester does

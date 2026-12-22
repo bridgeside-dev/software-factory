@@ -26,7 +26,7 @@ sandbox/
 │   └── protected-files.txt     # the files only people may change, in every variant
 ├── test.sh                     # builds and tests every image
 └── variants/
-    └── java/                   # JDK 21, Maven, Gradle and PMD, and java's checks, build and setup
+    └── java/                   # JDK 21, Maven, Gradle and PMD; java's checks, build and setup
 ```
 
 ## What a container does when it starts
@@ -53,7 +53,7 @@ Create `variants/<name>/` with:
 - a `Dockerfile` that builds on `base` (`ARG BASE_IMAGE` / `FROM ${BASE_IMAGE}`), installs the language's tools at fixed versions, and keeps their download caches in `/cache` (a volume kept between sessions);
 - an `allowed-domains.txt` with the websites those tools download from.
 
-Optionally also add `build.sh` (how to build and test a project; used by `/verify`), `setup.sh` (run by the installer to pin a project's dependencies), `checks/*.sh` (extra checks; java's include PMD, with its rules in `pmd.xml`), `protected-files.txt` (the build files only people may change) and `smoke-test.sh` (a quick test of the image). Put Claude's guidance for the language in `config/variants/<name>.md`. The tests and releases pick up new variants automatically.
+Optionally also add `build.sh` (how to build and test a project; used by `/verify`), `setup.sh` (run by the installer to pin a project's dependencies), `checks/*.sh` (extra checks; java's include PMD, with its rules in `pmd.xml`), `protected-files.txt` (the build files only people may change) and `smoke-test.sh` (a quick test of the image). Put Claude's guidance for the language in `config/variants/<name>/CLAUDE.md`, and the knowledge base's language layer in `config/variants/<name>/knowledge/` (see [config](../config/README.md#the-knowledge-base)). The tests and releases pick up new variants automatically.
 
 ## Testing
 

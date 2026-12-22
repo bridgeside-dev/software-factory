@@ -27,14 +27,20 @@ done
 export HTTP_PROXY=http://127.0.0.1:3128 HTTPS_PROXY=http://127.0.0.1:3128 NO_PROXY=localhost,127.0.0.1,::1
 export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY"
 
-# Claude's instructions: the base CLAUDE.md plus the variant's, and the
-# repository's knowledge-base index (the first level of its progressive
-# disclosure).
+# Claude's instructions: the base CLAUDE.md plus the variant's, then a list of
+# the knowledge base's topics, one line each from its description: core and
+# the variant's (in the image) and the repository's. This is the first level
+# of progressive disclosure; the read-topic hook is the second.
+topics() {
+  for readme in "$@"; do
+    if [ -f "$readme" ]; then echo "- $readme: $(sed -n 's/^description:[[:space:]]*//p' "$readme" | head -n 1)"; fi
+  done
+}
 cat /etc/harness/claude.d/*.md > /etc/claude-code/CLAUDE.md
-if [ -f /workspace/docs/knowledge/README.md ]; then
-  { echo; echo "## This repository's knowledge base (docs/knowledge/README.md)"; echo
-    cat /workspace/docs/knowledge/README.md; } >> /etc/claude-code/CLAUDE.md
-fi
+{ echo; echo "## Knowledge base topics"; echo
+  topics /etc/harness/knowledge/*/*/README.md
+  if [ -d /workspace/docs/knowledge ]; then (cd /workspace && topics docs/knowledge/*/README.md); fi
+} >> /etc/claude-code/CLAUDE.md
 
 # Mark first-run setup, folder trust and the API key as accepted, so Claude
 # starts without prompts. Merged into the saved state, which persists in a

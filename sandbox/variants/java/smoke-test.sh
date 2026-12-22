@@ -25,3 +25,13 @@ touch "$tmp/gradle/settings.gradle"
 out="$(cd "$tmp/gradle" && gradle -q --no-daemon --no-configuration-cache -g "$tmp/gradle-home" resolve)"
 grep -q slf4j-api-2.0.17.jar <<<"$out"
 rm -rf "$tmp"
+
+# The knowledge base: the first edit of a test file is held back once, pointing
+# to the core and java testing topics; making it again goes ahead.
+edit='{"tool_input":{"file_path":"/workspace/src/test/java/e2e/HelloTest.java"}}'
+set +e
+out="$(/usr/local/lib/harness/hooks/read-topic.sh <<<"$edit" 2>&1)"; first=$?
+/usr/local/lib/harness/hooks/read-topic.sh <<<"$edit" 2>/dev/null; second=$?
+set -e
+[ "$first" = 2 ] && [ "$second" = 0 ] && grep -q "/etc/harness/knowledge/core/testing/README.md" <<<"$out" \
+  && grep -q "/etc/harness/knowledge/java/testing/README.md" <<<"$out"

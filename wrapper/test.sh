@@ -285,7 +285,7 @@ test_variant() {
 
   sh "$SRC/installer/install.sh" --image "$PREFIX" --variant "$v" --version "$TAG"
   test -x harnessw || fail "$v: harnessw not installed"
-  test -f docs/requirements/README.md || fail "$v: docs/requirements/ not created"
+  test ! -e docs || fail "$v: the installer wrote docs/ into the repository"
   grep -qx "variant=$v" .harness/wrapper.properties || fail "$v: variant not pinned"
   digest="$(sed -n 's/^digest=//p' .harness/wrapper.properties)"
 

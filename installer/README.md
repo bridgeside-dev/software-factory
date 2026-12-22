@@ -14,10 +14,9 @@ Options: `--variant NAME` (the kind of project; default `base`, which has no lan
 2. Checks the image's **signature** (below), to make sure it's genuine.
 3. Downloads the image, and copies `harnessw` out of it, so the wrapper always matches the sandbox.
 4. Writes the pin to `.harness/wrapper.properties`.
-5. Creates `docs/requirements/` and `docs/knowledge/`, with a short guide in each, if they're missing.
-6. Pins the project's own build tool and dependencies where they aren't yet, so the checks pass (for java: adds the Gradle/Maven wrapper's checksum and Gradle's `gradle/verification-metadata.xml`).
+5. Pins the project's own build tool and dependencies where they aren't yet, so the checks pass (for java: adds the Gradle/Maven wrapper's checksum and Gradle's `gradle/verification-metadata.xml`).
 
-It only writes inside the repository. `./harnessw pin` runs this same script to switch versions.
+It writes only `harnessw` and `.harness/`, plus those pins in the project's own build files. `./harnessw pin` runs this same script to switch versions.
 
 ## The signature check
 

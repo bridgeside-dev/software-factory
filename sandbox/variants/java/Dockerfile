@@ -51,12 +51,13 @@ RUN set -eu; \
     rm -rf /root/.m2 /root/.gradle
 
 COPY sandbox/variants/java/allowed-domains.txt /etc/harness/allowed-domains.d/50-java.txt
-COPY config/variants/java.md                   /etc/harness/claude.d/50-java.md
+COPY config/variants/java/CLAUDE.md            /etc/harness/claude.d/50-java.md
 COPY sandbox/variants/java/build.sh            /usr/local/lib/harness/build-default
 COPY sandbox/variants/java/setup.sh            /usr/local/lib/harness/setup
 COPY sandbox/variants/java/lint-file.sh        /usr/local/lib/harness/lint-file
 COPY sandbox/variants/java/checks/             /usr/local/lib/harness/checks/
 COPY sandbox/variants/java/pmd.xml             /etc/harness/pmd/harness.xml
+COPY config/variants/java/knowledge/           /etc/harness/knowledge/java/
 COPY sandbox/variants/java/protected-files.txt /etc/harness/protected-files.d/50-java.txt
 COPY sandbox/variants/java/maven-settings.xml  /etc/harness/maven/settings.xml
 

@@ -13,7 +13,8 @@ interfaces described in its approved plan (run
 - Work from the requirement and the plan, not from the implementation, which
   the developer is writing in parallel. Don't read the production code it
   writes; tests that mirror the code prove nothing.
-- Follow the knowledge base (`docs/knowledge/`) for the code you test,
-  including its testing patterns. Don't change it.
+- Follow the knowledge base (core and the variant's in
+  `/etc/harness/knowledge/<layer>/`, and the repository's `docs/knowledge/`)
+  for the code you test, including its testing patterns. Don't change it.
 - Write test code only.
 - When you're done, list the tests and which acceptance criterion each covers.

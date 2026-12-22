@@ -13,16 +13,29 @@ Some Claude Code terms used here:
 | File | Installed at | Purpose |
 |------|--------------|---------|
 | `agents/` | `/etc/claude-code/.claude/agents/` | An agent for each role in the process (see [Agents](#agents)). |
-| `CLAUDE.md`, `variants/<name>.md` | joined into `/etc/claude-code/CLAUDE.md` when the sandbox starts | Instructions for every session: how the sandbox works, the process, and the variant's tools. |
+| `CLAUDE.md`, `variants/<name>/CLAUDE.md` | joined into `/etc/claude-code/CLAUDE.md` when the sandbox starts | Instructions for every session: how the sandbox works, the process, and the variant's tools. |
+| `knowledge/`, `variants/<name>/knowledge/` | `/etc/harness/knowledge/core/`, `/etc/harness/knowledge/<name>/` | The knowledge base's core and language layers (see [The knowledge base](#the-knowledge-base)). |
 | `managed-settings.json` | `/etc/claude-code/managed-settings.json` | The managed settings. Claude doesn't ask permission for each action, because the sandbox and firewall already contain what it can do. Automatic updates and non-essential network traffic are off. It also turns on the hooks (below). |
 | `skills/` | `/etc/claude-code/.claude/skills/` | The commands `/build`, `/plan`, `/review`, `/ship` and `/verify`. |
 
 ## The development process
 
-Each piece of work starts as a **requirement**: a short document, written by a person, saying what's needed and its **acceptance criteria** (the things that must be true for it to be done, written so they can be tested). Each requirement has an ID such as `REQ-001`, and everything about it lives in the repository:
+Each piece of work starts as a **requirement**: a short document, written by a person, saying what's needed and its **acceptance criteria** (the things that must be true for it to be done, written so they can be tested). Each requirement has an ID such as `REQ-001`, and is a file in the repository, `docs/requirements/REQ-001.md`:
+
+```markdown
+# REQ-001: Personalised greeting
+
+Why it's needed, and any context.
+
+## Acceptance criteria
+- greeting("Ada") returns "Hello, Ada!"
+- a blank name is rejected with an IllegalArgumentException
+```
+
+Everything about a requirement lives in the repository, next to the code:
 
 ```
-docs/knowledge/                # design decisions and patterns, by topic (see The knowledge base)
+docs/knowledge/                # the repository's own design decisions and patterns (optional; see The knowledge base)
 docs/plans/REQ-001.md          # how it will be built: written by /plan, approved by you
 docs/requirements/REQ-001.md   # what's needed: written by you; Claude can't change it
 docs/reviews/REQ-001.md        # the latest /review report
@@ -58,15 +71,26 @@ Each role in the process is done by an agent, defined in [`agents/`](agents). Th
 
 ## The knowledge base
 
-The knowledge base, `docs/knowledge/`, is where a project keeps the design decisions it has made and the patterns it follows, grouped by topic (for example "persistence" or "api"), so new work follows what's already been decided.
+The knowledge base holds design decisions and the patterns code should follow, grouped by topic (for example "testing" or "error handling"), so new work follows what's already been decided. It holds only what needs judgement: anything a tool can check (PMD's rules, the `/verify` checks) is left to the tool.
+
+It has three layers, from the most general to the most specific, and Claude uses all of them:
+
+| Layer | Kept in | For | Topics so far |
+|-------|---------|-----|---------------|
+| core | [`knowledge/`](knowledge) here, built into every image | good practice in any language | architecture, dependencies, error-handling, testing |
+| language | [`variants/<name>/knowledge/`](variants/java/knowledge) here, built into that variant's image | how the core applies in one language, with examples | java: architecture, error-handling, testing |
+| repository | the repository's own `docs/knowledge/` (optional) | decisions specific to one project, such as "we use jOOQ for database access" | |
+
+Core and language change with a harness release; the repository's layer changes with the project. A language topic with the same name as a core one adds to it (java's `error-handling` covers `Optional` and Java's exceptions), and a file can be covered by topics in several layers.
+
+A topic is a folder:
 
 ```
-docs/knowledge/README.md                    # the index: one line per topic
-docs/knowledge/<topic>/checks/*.sh          # optional: scripts that check a decision is followed
-docs/knowledge/<topic>/decisions/*.md       # one decision each: the context, the decision, why, and how it's checked
-docs/knowledge/<topic>/patterns/*.md        # one pattern each: when to use it, with an example
-docs/knowledge/<topic>/pmd.xml              # optional (java): extra PMD rules (see /verify)
-docs/knowledge/<topic>/README.md            # the topic's summary, and the files it covers
+<topic>/checks/*.sh          # optional: scripts that check a decision is followed
+<topic>/decisions/*.md       # one decision each: the context, the decision, why, and how it's checked
+<topic>/patterns/*.md        # one pattern each: when to use it, with an example
+<topic>/pmd.xml              # optional (java): extra PMD rules (see /verify)
+<topic>/README.md            # the topic's summary, and the files it covers
 ```
 
 A topic's `README.md` starts with two lines saying what it's about and which files it covers, as path patterns:
@@ -78,9 +102,9 @@ applies-to: src/main/java/**/persistence/** src/main/resources/db/**
 ---
 ```
 
-- **Claude reads only what's relevant.** Reading the whole knowledge base every time would be slow and costly, so it's shown in stages (sometimes called "progressive disclosure"). Every session starts with just the index. The first time Claude edits a file a topic covers, a hook holds the edit back and tells Claude to read that topic first. The decisions and patterns themselves are read when needed.
+- **Claude reads only what's relevant.** Reading the whole knowledge base every time would be slow and costly, so it's shown in stages (sometimes called "progressive disclosure"). Every session starts with just a list of the topics, one line each, made from their `description`. The first time Claude edits a file a topic covers, a hook holds the edit back and tells Claude to read that topic first. The decisions and patterns themselves are read when needed.
 - **Decisions are enforced.** A topic's `checks/*.sh` run as part of `/verify`, and its `pmd.xml` rules are added to PMD's. Decisions a script can't check are covered by the `conformance-reviewer` in `/review`.
-- **It grows with the project, and you approve what goes in.** When `/plan` makes a decision worth keeping, it proposes it in the knowledge base on its branch; merging the plan into `main` approves it. Only the version on `main` counts, and `/ship` refuses a build branch that changes `docs/knowledge/`, so nothing gets in without your review.
+- **A repository's layer grows with the project, and you approve what goes in.** When `/plan` makes a decision worth keeping, it proposes it in `docs/knowledge/` on its branch; merging the plan into `main` approves it. Only the version on `main` counts, and `/ship` refuses a build branch that changes `docs/knowledge/`, so nothing gets in without your review.
 
 ## /verify
 

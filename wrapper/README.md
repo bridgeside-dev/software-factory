@@ -9,7 +9,7 @@ your-repository/
 ├── .harness/
 │   ├── allowed-domains.txt   # extra websites the sandbox may reach (one per line)
 │   └── wrapper.properties    # the pin; optional cpus= and memory= limits for the sandbox
-├── docs/                     # requirements, plans, reviews and the knowledge base (see config/)
+├── docs/                     # yours: requirements, plans, reviews, own knowledge (see config/)
 └── harnessw
 ```
 
