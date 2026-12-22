@@ -17,3 +17,6 @@
   dependencies or version ranges.
 - PMD checks the Java files you change: fix its findings, don't suppress them
   (`NOPMD` or `@SuppressWarnings("PMD...")` fail verification).
+- Mutation testing (PIT) puts small bugs into the production classes you
+  change and checks a test fails for each: at least 80% must. When it lists
+  surviving mutants, add or strengthen tests so they fail on those bugs.

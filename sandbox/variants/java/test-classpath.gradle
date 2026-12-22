@@ -1,0 +1,12 @@
+// Gradle init script for the mutation-testing check: adds a task to the root
+// project that compiles the code and its tests and prints the tests'
+// classpath, so PIT can run without the project's build files mentioning it.
+rootProject {
+  pluginManager.withPlugin('java') {
+    tasks.register('harnessTestClasspath') {
+      def classpath = project.sourceSets.test.runtimeClasspath
+      dependsOn classpath
+      doLast { println classpath.asPath }
+    }
+  }
+}

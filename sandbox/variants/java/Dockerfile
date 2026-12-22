@@ -50,6 +50,20 @@ RUN set -eu; \
     java -version; mvn -v; gradle --version; pmd --version; \
     rm -rf /root/.m2 /root/.gradle
 
+# PIT, for mutation testing: its command-line tool, its JUnit 5 plugin and the
+# libraries they use, from Maven Central, verified against pitest.sha256 (which
+# names each jar by its path there, so pins its version).
+COPY sandbox/variants/java/pitest.sha256 /tmp/pitest.sha256
+RUN set -eu; \
+    tmp="$(mktemp -d)"; cd "$tmp"; \
+    while read -r _ jar; do \
+      curl -fsSL --create-dirs -o "$jar" "https://repo1.maven.org/maven2/$jar"; \
+    done < /tmp/pitest.sha256; \
+    sha256sum -c --quiet /tmp/pitest.sha256; \
+    mkdir /opt/pitest; \
+    find . -name '*.jar' -exec mv {} /opt/pitest/ \; ; \
+    cd /; rm -rf "$tmp" /tmp/pitest.sha256
+
 COPY sandbox/variants/java/allowed-domains.txt /etc/harness/allowed-domains.d/50-java.txt
 COPY config/variants/java/CLAUDE.md            /etc/harness/claude.d/50-java.md
 COPY sandbox/variants/java/build.sh            /usr/local/lib/harness/build-default
@@ -60,6 +74,7 @@ COPY sandbox/variants/java/pmd.xml             /etc/harness/pmd/harness.xml
 COPY config/variants/java/knowledge/           /etc/harness/knowledge/java/
 COPY sandbox/variants/java/protected-files.txt /etc/harness/protected-files.d/50-java.txt
 COPY sandbox/variants/java/maven-settings.xml  /etc/harness/maven/settings.xml
+COPY sandbox/variants/java/test-classpath.gradle /etc/harness/gradle/test-classpath.gradle
 
 # Dependency caches (and ./mvnw, ./gradlew downloads) go in the /cache volume.
 ENV MAVEN_USER_HOME=/cache/m2 \

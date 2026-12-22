@@ -11,7 +11,11 @@ can show.
 Your question: is the change properly tested? Report requirements and
 behaviour the change adds or alters that no test covers, tests that would
 still pass if the code were wrong (missing or weak assertions), and missing
-edge-case and failure tests. Don't ask for tests of trivial code.
+edge-case and failure tests. Don't ask for tests of trivial code. In java,
+/verify's mutation testing already checks that tests fail when the changed
+production code is made wrong, so there leave weak assertions in that code to
+it, and look for what it can't see: requirements, edge cases and failures
+that neither the code nor its tests handle.
 
 Report each finding as one line:
 

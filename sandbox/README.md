@@ -26,7 +26,7 @@ sandbox/
 │   └── protected-files.txt     # the files only people may change, in every variant
 ├── test.sh                     # builds and tests every image
 └── variants/
-    └── java/                   # JDK 21, Maven, Gradle and PMD; java's checks, build and setup
+    └── java/                   # JDK 21, Maven, Gradle, PMD and PIT; java's checks, build and setup
 ```
 
 ## What a container does when it starts
