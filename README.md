@@ -5,6 +5,8 @@ software-factory lets an AI coding agent, [Claude Code](https://code.claude.com)
 - **Safely**, because Claude runs in a **sandbox**: an isolated container on your machine that can only see the repository it's working on and reach a short list of websites. It has no access to your other files, your passwords or the rest of the internet.
 - **To a consistent standard**, because the sandbox comes with a fixed **development process** (plan, build, review, ship) and automatic **checks** (tests, code analysis, secret detection and more) that Claude has to pass. People make the decisions: what to build, which plans to approve, what to ship.
 
+To install and use it, see [USAGE.md](USAGE.md). The rest of this repository's documentation explains how it works.
+
 ## Principles
 
 Keep it small and obvious. A developer should be able to read any file here and understand what it does and why, without help. Every line has to justify its place: if it can't, delete it.
